@@ -4,7 +4,8 @@
 Concrete model architectures (`LlamaForCausalLM`, `BertModel`, ...) plus the
 state-dict mapping tables that translate HuggingFace parameter keys
 (`model.layers.0.self_attn.q_proj.weight`) into Julia layer addresses.
-A new model adds: config struct, layer wiring, state-dict map. That's it.
+A new model adds a config struct, its layer wiring and a state-dict map, plus
+the parity test and example `CONTRIBUTING.md` asks for.
 """
 module Models
 

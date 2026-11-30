@@ -71,7 +71,8 @@ instead of an `IO` to receive the pieces yourself.
 
 Any callable works as `streamer`. It is called once with the prompt ids, then with
 each new token as a one-element vector, the way HF calls `streamer.put`. Returning
-`false` from a token call stops generation after that token.
+`false` from a token call stops generation after that token. Streaming takes a
+single prompt, not a batch.
 
 ## Stop strings
 

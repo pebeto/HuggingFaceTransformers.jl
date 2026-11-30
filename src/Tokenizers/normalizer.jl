@@ -110,8 +110,8 @@ end
 """
     PrependNormalizer
 
-Prepend a fixed string to the input. SentencePiece checkpoints (Llama, Phi-3,
-Gemma) prepend `▁` so the first word carries the same word-boundary marker as
+Prepend a fixed string to the input. SentencePiece checkpoints (Llama 2,
+Mistral, Phi-3) prepend `▁` so the first word carries the same word-boundary marker as
 every later one.
 """
 struct PrependNormalizer <: Normalizer

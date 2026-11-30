@@ -1,9 +1,10 @@
 """
     HuggingFaceTransformers.Layers
 
-The minimal layer kit used to assemble transformer models: `RMSNorm`,
-`RoPE` (with Llama-3 scaling hooks), bias-less `Linear`, SiLU-gated MLP,
-grouped-query attention with KV-cache support. All layers are
+The layer kit transformer models are assembled from: norms, `RoPE` (with
+Llama 3 and YaRN scaling), `Linear` with optional bias, gated and plain MLPs, a
+mixture-of-experts block, grouped-query attention with a KV-cache, the tiled
+`flash_sdpa` kernel, and Gated DeltaNet linear attention. All layers are
 `Flux.@layer`-annotated and `Functors.fmap`-friendly.
 """
 module Layers
@@ -303,7 +304,7 @@ function _yarn_inv_freq(dim::Int, base::Real, y::YarnRopeScaling)
 end
 
 """
-    RoPE(dim::Integer; base::Real = 500000.0, rotary_dim = nothing, scaling_factor = nothing, low_freq_factor = nothing, high_freq_factor = nothing, old_context_len = nothing)
+    RoPE(dim::Integer; base::Real = 500000.0, rotary_dim = nothing, scaling_factor = nothing, low_freq_factor = nothing, high_freq_factor = nothing, old_context_len = nothing, yarn = nothing)
 
 Construct a `RoPE` layer. `dim` is the full attention `head_dim`.
 
@@ -923,7 +924,7 @@ function ChainRulesCore.rrule(
 end
 
 """
-    GQA{Q, K, V, O, R, N}
+    GQA{Q, K, V, O, R, N, S}
 
 Grouped-Query Attention (GQA) layer. Partitions queries into groups sharing key/value heads.
 Accepts an optional `KVCache` to update/retrieve past keys and values.
@@ -959,7 +960,11 @@ struct GQA{Q,K,V,O,R,N,S}
 end
 
 """
-    GQA(hidden_dim::Integer, num_heads_q::Integer, num_heads_k::Integer, head_dim::Integer, rope; window_size=nothing, qkv_bias=false, init = Flux.glorot_uniform)
+    GQA(hidden_dim::Integer, num_heads_q::Integer, num_heads_k::Integer, head_dim::Integer, rope;
+        window_size=nothing, qkv_bias=false, wo_bias=false, softcap=nothing,
+        query_scale=nothing, causal=true, qk_norm_eps=nothing,
+        qk_norm_zero_centered=false, sinks=false, output_gate=false,
+        init = Flux.glorot_uniform)
 
 Construct a `GQA` layer with key/value caching and RoPE integration.
 

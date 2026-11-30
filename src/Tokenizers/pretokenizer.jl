@@ -28,7 +28,7 @@ input; `:first` prepends only when the input is the first chunk in a
 sequence; `:never` skips prepending entirely. This implementation
 treats all chunks the same way (`:first` and `:always` behave
 identically) since we don't track inter-chunk context. That matches
-the HF default for the Gemma and T5 family.
+HF's default scheme, `:always`.
 """
 struct MetaspacePreTokenizer <: PreTokenizer
     replacement::String

@@ -3,11 +3,13 @@
 
 Decoder sampling: `generate()` (greedy / temperature / top-k / top-p /
 repetition penalty / max_new_tokens / EOS / stop strings), defaults from
-`generation_config.json`, streaming, plus the minimal Jinja subset needed to
-render chat templates from `tokenizer_config.json`.
+`generation_config.json`, streaming, speculative decoding, and the Jinja subset
+HF chat templates use, read from `chat_template.jinja`, `tokenizer_config.json`
+or a GGUF file.
 
 `generate`'s signature mirrors HuggingFace's `model.generate` so callers
-from `transformers` use it without relearning the API. Batch-1 only.
+from `transformers` use it without relearning the API. A vector of prompts
+generates as one left-padded batch.
 """
 module Generation
 
@@ -168,7 +170,7 @@ end
 
 Autoregressively extend `input_ids` (0-indexed HF token IDs) by up to
 `max_new_tokens` tokens, returning the full `[prompt..., generated...]`
-sequence. Batch-1 only.
+sequence. The method below takes several prompts as one batch.
 
 Keyword arguments mirror HuggingFace's `model.generate`:
 

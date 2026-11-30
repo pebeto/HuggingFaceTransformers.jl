@@ -4,7 +4,8 @@ CurrentModule = HuggingFaceTransformers.Tokenizers
 
 # Tokenizers
 
-Loading `tokenizer.json` and turning text into token IDs.
+Loading `tokenizer.json`, or the tokenizer a GGUF file carries, and turning text
+into token IDs.
 
 ```@docs
 Tokenizers

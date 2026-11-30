@@ -5,9 +5,9 @@ CurrentModule = HuggingFaceTransformers
 # HuggingFaceTransformers.jl
 
 Load and run HuggingFace transformer checkpoints in Julia. Weights come from
-the Hub in safetensors format, tokenizers from `tokenizer.json`, and the forward
-passes are plain Flux layers, so they differentiate and move to a GPU like any
-other Flux model.
+the Hub in safetensors format or as llama.cpp GGUF files, tokenizers from
+`tokenizer.json`, and the forward passes are plain Flux layers, so they
+differentiate and move to a GPU like any other Flux model.
 
 The spiritual successor to
 [`Transformers.jl`](https://github.com/chengchingwen/Transformers.jl), rebuilt
@@ -94,6 +94,11 @@ DeltaNet linear attention ([`Layers.GatedDeltaNet`](@ref)) are all handled insid
 these types. gpt-oss keeps its experts packed and memory-mapped, so the 20B model
 runs in about 20 GB; see [Memory notes](@ref).
 
+GGUF files with the `llama` (Llama 2 and 3.x, Mistral, SmolLM, TinyLlama),
+`qwen2`, `qwen3` and `gemma2` architectures load as these same model types,
+together with the tokenizer, chat template and stop tokens the file carries; see
+[GGUF files](guide/loading.md#GGUF-files).
+
 ### Encoders and embeddings
 
 | Family | Type | Parity recorded against |
@@ -130,7 +135,8 @@ runs in about 20 GB; see [Memory notes](@ref).
 - LLaVA expects a vision tower that returns patch features with the CLS token
   already dropped. SigLIP fits; a CLIP tower is not implemented, which is what
   llava-1.5 end-to-end parity is waiting on.
-- gpt-oss decodes its MXFP4 experts on the CPU only.
+- gpt-oss decodes its MXFP4 experts on the CPU only, and GGUF weights stay
+  packed only on the CPU; load with `packed=false` for a GPU.
 - Qwen3.5 loads the language model only (no vision tower), runs its delta-net
   layers and packed FP8/NVFP4 weights on the CPU, and cannot be used for
   speculative decoding, whose cache rewind its recurrent state does not allow.

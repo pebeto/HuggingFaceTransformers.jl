@@ -1,6 +1,6 @@
 # SentencePiece Unigram model: best-segmentation Viterbi over a vocab of
 # (token, log-probability) pairs, optionally with byte-fallback for
-# out-of-vocabulary characters (Gemma, T5, etc.).
+# out-of-vocabulary characters.
 
 """
     TrieNode
@@ -37,7 +37,7 @@ SentencePiece-Unigram tokenizer. `vocab` and `id_to_token` provide the
 usual Dict-shaped views (so the added-token grafting in
 `load_tokenizer` works the same way as for BPE). `scores` is indexed by
 HF token ID (i.e. `scores[id + 1]` gives the log-probability of the
-token with HF ID `id`). `byte_fallback` enables Gemma/T5-style fallback
+token with HF ID `id`). `byte_fallback` enables SentencePiece's fallback
 where any out-of-vocabulary byte gets encoded as a `<0xHH>` token, with
 `byte_to_id[byte + 1]` giving the HF ID of that fallback token.
 

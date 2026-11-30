@@ -94,10 +94,13 @@ caches = build_caches(lm_gpu, 512, 1)
 [`Models.build_caches`](@ref) allocates each cache on the model's device, so
 cache writes land next to the activations instead of forcing a host round trip.
 
-Every architecture in the package runs on device: the decoder LLMs including
-Mixtral's expert routing and NeoX's partial rotary, the vision encoders, Whisper,
-the embedding models, and the LLaVA composition. Training works on device too,
-including LoRA through a checkpointed forward. The suite checks all of it against
+The decoder LLMs run on device, including Mixtral's expert routing and NeoX's
+partial rotary, and so do the vision encoders, Whisper, the embedding models, and
+the LLaVA composition. Training works on device too, including LoRA through a
+checkpointed forward. The packed weights are the exception: gpt-oss's MXFP4
+experts, Qwen3.5's NVFP4 and FP8 layers and Gated DeltaNet recurrence, and packed
+GGUF weights run on the CPU only, so load a GGUF file with `packed=false` to move
+it to a GPU. The suite checks all of it against
 JLArrays, the GPUArrays reference backend, so the device path stays covered
 without a GPU in CI, and the same assertions run against CUDA, AMDGPU, or Metal
 by setting `HFT_GPU_BACKEND`.

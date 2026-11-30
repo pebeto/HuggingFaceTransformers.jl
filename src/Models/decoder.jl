@@ -44,10 +44,13 @@ Flux.Optimisers.trainable(m::TokenEmbedding) = (; weight=m.weight)
     DecoderLayer{A, N1, N2, M}
 
 A standard pre-norm transformer block: norm → attention → residual,
-then norm → MLP → residual. Two RMSNorms per layer.
+then norm → MLP → residual, with two norms per layer.
 
-Used unchanged by Llama, Mistral, Qwen, and Phi-3. Gemma2 needs four
-norms per block and has its own `GemmaDecoderLayer`.
+The decoder LLMs other than Gemma 2 and GPT-NeoX use it, with RMSNorm or
+LayerNorm, a gated MLP or a mixture of experts, and attention or Gated DeltaNet
+in the attention slot. ViT and SigLIP use it for their encoder blocks. Gemma 2
+needs four norms per block and has its own `GemmaDecoderLayer`; NeoX's parallel
+residual has `NeoXDecoderLayer`.
 """
 struct DecoderLayer{A,N1,N2,M}
     self_attn::A
@@ -75,8 +78,8 @@ Flux.@layer DecoderLayer
 """
     DecoderModel{E, L, N}
 
-Decoder-only transformer trunk: token embedding → stack of
-`DecoderLayer`s → final `RMSNorm`. Returns hidden states without a
+Decoder-only transformer trunk: token embedding → stack of decoder
+layers → final norm. Returns hidden states without a
 projection to vocabulary, because the LM head lives in the per-model
 `*ForCausalLM` wrappers.
 """

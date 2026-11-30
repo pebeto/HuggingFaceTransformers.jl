@@ -1,9 +1,9 @@
 """
     HuggingFaceTransformers.HFHub
 
-Client for the HuggingFace Hub: resolves `org/repo[@revision]`, downloads
-`config.json`, `tokenizer.json`, and `model.safetensors` (including sharded
-variants), and caches them to `~/.cache/huggingface/hub` in the same layout
+Client for the HuggingFace Hub: resolves `org/repo[@revision]`, downloads a
+model's config, tokenizer and safetensors weights (including sharded variants)
+or any single file such as a GGUF, and caches them to `~/.cache/huggingface/hub` in the same layout
 the Python `huggingface_hub` library uses, so downloads are shared across
 Python and Julia tooling.
 """
@@ -295,9 +295,10 @@ end
                       verbose=false) -> String
 
 Download the files HuggingFaceTransformers needs to load a model: `config.json`,
-`tokenizer.json` (and its companion JSON files), and the model weights,
+`tokenizer.json`, `tokenizer_config.json`, `generation_config.json` and
+`special_tokens_map.json` when the repository has them, and the model weights,
 whether sharded (`model.safetensors.index.json` plus each shard) or single
-(`model.safetensors`).
+(`model.safetensors`). Fetch any other file with [`download_file`](@ref).
 
 Returns the path to the snapshot directory. With `local_files_only` (or
 `HF_HUB_OFFLINE=1`) nothing is fetched: the cached snapshot is returned as long

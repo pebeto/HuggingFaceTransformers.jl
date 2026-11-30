@@ -6,7 +6,9 @@ CurrentModule = HuggingFaceTransformers
 
 [`Tokenizers.load_tokenizer`](@ref) reads a HuggingFace `tokenizer.json` and
 returns a [`Tokenizers.Tokenizer`](@ref). There are no per-model tokenizer
-subclasses; the JSON drives everything.
+subclasses; the JSON drives everything. Given the path of a `.gguf` file, it
+rebuilds the tokenizer from the file's metadata instead, as covered under
+[GGUF files](loading.md#GGUF-files).
 
 ```julia
 using HuggingFaceTransformers.Tokenizers: load_tokenizer, encode, decode
@@ -37,6 +39,15 @@ ids = encode(tokenizer, prompt; add_special_tokens=false)  # template emitted th
 Only the single-sequence form is supported. Pair encoding
 (`[CLS] A [SEP] B [SEP]`) and offset mapping are not implemented yet.
 
+A tokenizer's `added_tokens` table holds [`Tokenizers.AddedToken`](@ref)
+entries, matched ahead of the model's own segmentation. Pass
+`skip_special_tokens=true` to [`Tokenizers.decode`](@ref) to drop them from the
+output:
+
+```julia
+decode(tokenizer, ids; skip_special_tokens=true)
+```
+
 ## Batches
 
 [`Tokenizers.encode_batch`](@ref) tokenizes several texts into one rectangular
@@ -56,37 +67,28 @@ Decoder-only checkpoints usually declare no padding token, so
 [`Tokenizers.pad_token_id`](@ref) returns `nothing` and padding a ragged batch
 raises. Pass `pad_id` (the EOS id is the usual choice) to say what to pad with.
 
-The mask is not yet threaded through attention, so the models still run one
-sequence at a time; batched inference is the next step.
+To generate from several prompts, pass them to
+[`Generation.generate`](@ref) directly; it pads them on the left itself.
 
-Three segmentation models are supported:
+## Segmentation models
 
-- BPE with ByteLevel pre-tokenization, for the GPT-2, Llama-3, Qwen2, and
-  RoBERTa family.
-- Unigram with Metaspace pre-tokenization, for SentencePiece checkpoints such as
-  Gemma and T5.
+Two segmentation models cover the supported checkpoints:
+
+- BPE, either byte-level (GPT-2, Llama 3, Qwen, RoBERTa, Pythia, gpt-oss) or
+  SentencePiece-style with byte fallback (Llama 2, Mistral, Phi-3). A model
+  with `ignore_merges` set, as Llama 3's is, takes a pre-token whole when it is
+  already in the vocabulary.
 - WordPiece with `BertNormalizer`, for BERT and its descendants.
 
 Older checkpoints that ship only a `vocab.txt` and no `tokenizer.json` load
 through [`Tokenizers.load_wordpiece_from_vocab_txt`](@ref), which treats the
 0-indexed line number as the token ID and assembles a BERT-shaped tokenizer.
 
-## Special tokens
-
-A tokenizer's `added_tokens` table holds [`Tokenizers.AddedToken`](@ref)
-entries, matched ahead of the model's own segmentation. Pass
-`skip_special_tokens=true` to [`Tokenizers.decode`](@ref) to drop them from the
-output:
-
-```julia
-decode(tokenizer, ids; skip_special_tokens=true)
-```
-
 ## Parity with Python
 
 Round-trip behavior is checked against `AutoTokenizer` output on a prompt set
-shared across every tokenizer family, so failures are directly comparable
-between them. The prompts cover accented Latin text, CJK, Korean, emoji, and
+shared by every checked tokenizer, so failures are directly comparable between
+them. The prompts cover accented Latin text, CJK, Korean, emoji, and
 leading and trailing whitespace.
 
 Recording a fixture needs `transformers` installed:

@@ -2,7 +2,8 @@
     HuggingFaceTransformers.Tokenizers
 
 Generic tokenizers driven by HuggingFace's `tokenizer.json` schema, covering
-byte-level BPE, SentencePiece Unigram, and WordPiece. There are no per-model
+BPE (byte-level or with byte fallback) and WordPiece. The tokenizer a GGUF file
+carries loads too. There are no per-model
 tokenizer subclasses: [`load_tokenizer`](@ref) is the single public entry point
 for the vast majority of models.
 """
@@ -128,8 +129,8 @@ end
     Tokenizer{M}
 
 A loaded HuggingFace tokenizer. `M` is the segmentation model: `BPEModel`
-(GPT-2, Llama-3, Mistral, Qwen, Phi-3, NeoX, RoBERTa), `UnigramModel`
-(SentencePiece checkpoints such as Gemma), or `WordPieceModel` (BERT and its
+(GPT-2, Llama, Mistral, Qwen, Phi-3, NeoX, RoBERTa, and every GGUF tokenizer),
+`UnigramModel` (SentencePiece unigram), or `WordPieceModel` (BERT and its
 descendants).
 """
 struct Tokenizer{M}
@@ -411,12 +412,10 @@ end
 Load a HuggingFace `tokenizer.json`. `path` may be the JSON file itself or
 a directory containing one.
 
-Three model types are supported:
+Supported:
 
-- BPE with ByteLevel pre-tokenization, for the GPT-2, Llama-3, Qwen2, and
-  RoBERTa family.
-- Unigram with Metaspace pre-tokenization, for SentencePiece checkpoints such
-  as Gemma and T5.
+- BPE, byte-level for the GPT-2, Llama 3, Qwen and RoBERTa family, or with
+  byte fallback for Llama 2, Mistral and Phi-3.
 - WordPiece with `BertNormalizer`, for BERT and its descendants.
 
 Checkpoints that ship only a `vocab.txt` load through
@@ -533,7 +532,8 @@ end
 Tokenize `text` to a vector of 0-indexed token IDs (matching HF
 convention). Added tokens (e.g. `<|endoftext|>`) appearing verbatim in
 `text` are emitted as their dedicated IDs; everything else is run through
-the pre-tokenizer and BPE model.
+the normalizer, the pre-tokenizer and the segmentation model. The
+post-processor's special tokens are added unless `add_special_tokens=false`.
 """
 function encode(tk::Tokenizer, text::AbstractString; add_special_tokens::Bool=true)
     ids = Int[]
