@@ -55,13 +55,15 @@ struct NeoXDecoderLayer{A,N1,N2,M}
 end
 
 function (layer::NeoXDecoderLayer)(
-    x::AbstractArray; cache=nothing, step=nothing, position_ids=nothing,
+    x::AbstractArray;
+    cache=nothing,
+    step=nothing,
+    position_ids=nothing,
     padding_mask=nothing,
 )
     h_attn = layer.input_layernorm(x)
     h_attn = layer.self_attn(
-        h_attn; cache=cache, step=step, position_ids=position_ids,
-        padding_mask=padding_mask,
+        h_attn; cache=cache, step=step, position_ids=position_ids, padding_mask=padding_mask
     )
     h_mlp = layer.post_attention_layernorm(x)
     h_mlp = layer.mlp(h_mlp)
@@ -150,8 +152,9 @@ function build_caches(
     cfg = lm.config
     proto = _cache_prototype(lm)
     return [
-        KVCache(proto, cfg.head_dim, cfg.num_attention_heads, max_seq, batch_size; eltype=eltype)
-        for _ in 1:(cfg.num_hidden_layers)
+        KVCache(
+            proto, cfg.head_dim, cfg.num_attention_heads, max_seq, batch_size; eltype=eltype
+        ) for _ in 1:(cfg.num_hidden_layers)
     ]
 end
 

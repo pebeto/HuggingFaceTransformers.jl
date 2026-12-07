@@ -61,8 +61,11 @@ function GatedDeltaNet(
     eps::Real=1.0e-6,
     init=Flux.glorot_uniform,
 )
-    num_v_heads % num_k_heads == 0 ||
-        throw(ArgumentError("value heads ($(num_v_heads)) must be a multiple of key heads ($(num_k_heads))"))
+    num_v_heads % num_k_heads == 0 || throw(
+        ArgumentError(
+            "value heads ($(num_v_heads)) must be a multiple of key heads ($(num_k_heads))",
+        ),
+    )
     key_dim, value_dim = num_k_heads * head_k_dim, num_v_heads * head_v_dim
     conv_dim = 2key_dim + value_dim
     return GatedDeltaNet(
@@ -75,7 +78,11 @@ function GatedDeltaNet(
         ones(Float32, num_v_heads),
         log.(Float32.(range(1, 16; length=num_v_heads))),
         ones(Float32, head_v_dim),
-        Int(num_k_heads), Int(num_v_heads), Int(head_k_dim), Int(head_v_dim), Float32(eps),
+        Int(num_k_heads),
+        Int(num_v_heads),
+        Int(head_k_dim),
+        Int(head_v_dim),
+        Float32(eps),
     )
 end
 
@@ -106,7 +113,11 @@ function reset!(cache::DeltaNetCache)
 end
 
 function (m::GatedDeltaNet)(
-    x::AbstractArray; cache=nothing, step=nothing, position_ids=nothing, padding_mask=nothing
+    x::AbstractArray;
+    cache=nothing,
+    step=nothing,
+    position_ids=nothing,
+    padding_mask=nothing,
 )
     hidden, seq_len, batch = size(x)
     # Padding tokens enter as zeros, as HF zeroes them, so a left-padded row's
@@ -118,7 +129,9 @@ function (m::GatedDeltaNet)(
     fresh = isnothing(cache) || isnothing(step) || step == 1
     fresh && !isnothing(cache) && reset!(cache)
 
-    conv = _causal_conv_silu(m.conv1d, m.in_proj_qkv(x), isnothing(cache) ? nothing : cache.conv)
+    conv = _causal_conv_silu(
+        m.conv1d, m.in_proj_qkv(x), isnothing(cache) ? nothing : cache.conv
+    )
     z = m.in_proj_z(x)                                    # (value_dim, seq, batch)
     beta = NNlib.sigmoid.(m.in_proj_b(x))                 # (nv, seq, batch)
     decay = exp.(-exp.(m.A_log) .* NNlib.softplus.(m.in_proj_a(x) .+ m.dt_bias))
@@ -127,7 +140,9 @@ function (m::GatedDeltaNet)(
     state = isnothing(cache) ? zeros(Float32, hk, hv, nv, batch) : cache.state
     out = Array{Float32}(undef, hv, nv, seq_len, batch)
     Threads.@threads for i in 1:(nv * batch)
-        _delta_head!(out, state, conv, z, beta, decay, m, (i - 1) % nv + 1, (i - 1) ÷ nv + 1)
+        _delta_head!(
+            out, state, conv, z, beta, decay, m, (i - 1) % nv + 1, (i - 1) ÷ nv + 1
+        )
     end
     return m.out_proj(reshape(out, hv * nv, seq_len, batch))
 end

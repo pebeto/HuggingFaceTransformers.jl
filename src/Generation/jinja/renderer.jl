@@ -39,7 +39,9 @@ function _render_node!(io::IO, n::ForNode, ctx::AbstractDict)
         else
             values = collect(item)
             length(values) == length(n.vars) || throw(
-                ArgumentError("cannot unpack $(length(values)) values into $(join(n.vars, ", "))"),
+                ArgumentError(
+                    "cannot unpack $(length(values)) values into $(join(n.vars, ", "))"
+                ),
             )
             for (name, value) in zip(n.vars, values)
                 local_ctx[name] = value
@@ -67,8 +69,9 @@ function _render_node!(io::IO, n::SetNode, ctx::AbstractDict)
         ctx[n.name] = value
     else
         target = get(ctx, n.name, Undefined())
-        target isa Namespace ||
-            throw(ArgumentError("`set $(n.name).$(n.attr)` needs `$(n.name)` to be a namespace"))
+        target isa Namespace || throw(
+            ArgumentError("`set $(n.name).$(n.attr)` needs `$(n.name)` to be a namespace"),
+        )
         target.attrs[n.attr] = value
     end
     return nothing

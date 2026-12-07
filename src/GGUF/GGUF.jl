@@ -35,21 +35,54 @@ const GGML_F64 = 28
 const GGML_BF16 = 30
 
 const GGML_TYPE_NAME = Dict(
-    0 => "F32", 1 => "F16", 2 => "Q4_0", 3 => "Q4_1", 6 => "Q5_0", 7 => "Q5_1",
-    8 => "Q8_0", 9 => "Q8_1", 10 => "Q2_K", 11 => "Q3_K", 12 => "Q4_K", 13 => "Q5_K",
-    14 => "Q6_K", 15 => "Q8_K", 16 => "IQ2_XXS", 17 => "IQ2_XS", 18 => "IQ3_XXS",
-    19 => "IQ1_S", 20 => "IQ4_NL", 21 => "IQ3_S", 22 => "IQ2_S", 23 => "IQ4_XS",
-    24 => "I8", 25 => "I16", 26 => "I32", 27 => "I64", 28 => "F64", 29 => "IQ1_M",
+    0 => "F32",
+    1 => "F16",
+    2 => "Q4_0",
+    3 => "Q4_1",
+    6 => "Q5_0",
+    7 => "Q5_1",
+    8 => "Q8_0",
+    9 => "Q8_1",
+    10 => "Q2_K",
+    11 => "Q3_K",
+    12 => "Q4_K",
+    13 => "Q5_K",
+    14 => "Q6_K",
+    15 => "Q8_K",
+    16 => "IQ2_XXS",
+    17 => "IQ2_XS",
+    18 => "IQ3_XXS",
+    19 => "IQ1_S",
+    20 => "IQ4_NL",
+    21 => "IQ3_S",
+    22 => "IQ2_S",
+    23 => "IQ4_XS",
+    24 => "I8",
+    25 => "I16",
+    26 => "I32",
+    27 => "I64",
+    28 => "F64",
+    29 => "IQ1_M",
     30 => "BF16",
 )
 
 # Values per block and bytes per block for each type we decode.
 const _BLOCK = Dict(
-    GGML_F32 => (1, 4), GGML_F16 => (1, 2), GGML_BF16 => (1, 2), GGML_F64 => (1, 8),
-    GGML_Q4_0 => (32, 18), GGML_Q4_1 => (32, 20), GGML_Q5_0 => (32, 22),
-    GGML_Q5_1 => (32, 24), GGML_Q8_0 => (32, 34), GGML_Q2_K => (256, 84),
-    GGML_Q3_K => (256, 110), GGML_Q4_K => (256, 144), GGML_Q5_K => (256, 176),
-    GGML_Q6_K => (256, 210), GGML_IQ4_NL => (32, 18),
+    GGML_F32 => (1, 4),
+    GGML_F16 => (1, 2),
+    GGML_BF16 => (1, 2),
+    GGML_F64 => (1, 8),
+    GGML_Q4_0 => (32, 18),
+    GGML_Q4_1 => (32, 20),
+    GGML_Q5_0 => (32, 22),
+    GGML_Q5_1 => (32, 24),
+    GGML_Q8_0 => (32, 34),
+    GGML_Q2_K => (256, 84),
+    GGML_Q3_K => (256, 110),
+    GGML_Q4_K => (256, 144),
+    GGML_Q5_K => (256, 176),
+    GGML_Q6_K => (256, 210),
+    GGML_IQ4_NL => (32, 18),
 )
 
 # GGUF metadata value-type codes.
@@ -121,7 +154,8 @@ end
 _align_up(n::Integer, a::Integer) = ((n + a - 1) ÷ a) * a
 
 @inline _f16(b, i) = Float32(reinterpret(Float16, UInt16(b[i]) | UInt16(b[i + 1]) << 8))
-@inline _u32(b, i) = UInt32(b[i]) | UInt32(b[i + 1]) << 8 | UInt32(b[i + 2]) << 16 | UInt32(b[i + 3]) << 24
+@inline _u32(b, i) =
+    UInt32(b[i]) | UInt32(b[i + 1]) << 8 | UInt32(b[i + 2]) << 16 | UInt32(b[i + 3]) << 24
 @inline _i8(x) = reinterpret(Int8, x)
 
 function _dequantize!(out, ::Val{GGML_F32}, b)
@@ -169,7 +203,9 @@ function _dequantize!(out, ::Val{GGML_Q4_0}, b)
 end
 
 # IQ4_NL: Q4_0's layout, with each nibble indexing a non-uniform table.
-const _IQ4_NL_VALUES = Int8[-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113]
+const _IQ4_NL_VALUES = Int8[
+    -127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113
+]
 
 function _dequantize!(out, ::Val{GGML_IQ4_NL}, b)
     @inbounds for blk in 0:(length(out) ÷ 32 - 1)
@@ -334,7 +370,8 @@ function _dequantize!(out, ::Val{GGML_Q5_K}, b)
             q = p + 48 + 32j
             for l in 0:31
                 h = b[p + 16 + l]
-                out[y + 64j + l + 1] = d1 * ((b[q + l] & 0x0f) + (h & u1 != 0 ? 16 : 0)) - n1
+                out[y + 64j + l + 1] =
+                    d1 * ((b[q + l] & 0x0f) + (h & u1 != 0 ? 16 : 0)) - n1
                 out[y + 64j + l + 33] = d2 * ((b[q + l] >> 4) + (h & u2 != 0 ? 16 : 0)) - n2
             end
         end
@@ -418,7 +455,10 @@ function _open_gguf(path::AbstractString)
     end
     alignment = Int(get(metadata, "general.alignment", UInt32(32)))
     data_start = _align_up(position(io), alignment)
-    tensors = Dict(name => _TensorInfo(dims, t, data_start + offset) for (name, dims, t, offset) in entries)
+    tensors = Dict(
+        name => _TensorInfo(dims, t, data_start + offset) for
+        (name, dims, t, offset) in entries
+    )
     return _GGUFIndex(version, metadata, tensors, buf)
 end
 
@@ -428,7 +468,9 @@ function _tensor(idx::_GGUFIndex, name::AbstractString)
     n = prod(info.dims; init=1)
     per_block, block_bytes = _block(info.type)
     n % per_block == 0 || throw(
-        ArgumentError("$(name): $(n) values do not fill whole $(_type_name(info.type)) blocks"),
+        ArgumentError(
+            "$(name): $(n) values do not fill whole $(_type_name(info.type)) blocks"
+        ),
     )
     nbytes = (n ÷ per_block) * block_bytes
     bytes = view(idx.buf, (info.offset + 1):(info.offset + nbytes))
@@ -457,7 +499,9 @@ maps directly to Julia's column-major layout.
 """
 function load_gguf(path::AbstractString)
     idx = _open_gguf(path)
-    tensors = Dict{String,Array{Float32}}(name => _tensor(idx, name) for name in keys(idx.tensors))
+    tensors = Dict{String,Array{Float32}}(
+        name => _tensor(idx, name) for name in keys(idx.tensors)
+    )
     types = Dict(name => _type_name(info.type) for (name, info) in idx.tensors)
     return GGUFFile(idx.version, idx.metadata, tensors, types)
 end

@@ -396,8 +396,9 @@ end
 # ship `LayerNorm.gamma` / `LayerNorm.beta`; `bert-base-uncased` is one of them.
 # HF renames these on load and so do we, scoped to `LayerNorm.` so that a model
 # using `gamma` for something else (LayerScale, say) is left alone.
-const _LEGACY_NORM_NAMES = ("LayerNorm.gamma" => "LayerNorm.weight",
-    "LayerNorm.beta" => "LayerNorm.bias")
+const _LEGACY_NORM_NAMES = (
+    "LayerNorm.gamma" => "LayerNorm.weight", "LayerNorm.beta" => "LayerNorm.bias"
+)
 
 function _bert_rename_legacy_norms(weights::AbstractDict{String,<:AbstractArray})
     needs_rename = any(keys(weights)) do key

@@ -69,8 +69,9 @@ struct MXFP4Weights{B<:AbstractArray{UInt8,4},S<:AbstractArray{UInt8,3}}
     function MXFP4Weights(blocks::AbstractArray{UInt8,4}, scales::AbstractArray{UInt8,3})
         size(blocks, 1) == 16 ||
             throw(DimensionMismatch("MXFP4 blocks hold 16 bytes, got $(size(blocks, 1))"))
-        size(blocks)[2:4] == size(scales) ||
-            throw(DimensionMismatch("blocks $(size(blocks)) and scales $(size(scales)) disagree"))
+        size(blocks)[2:4] == size(scales) || throw(
+            DimensionMismatch("blocks $(size(blocks)) and scales $(size(scales)) disagree"),
+        )
         return new{typeof(blocks),typeof(scales)}(blocks, scales)
     end
 end
@@ -87,8 +88,9 @@ weight for output `r`. Each output row decodes into one contiguous column, and
 `transpose(buffer) * x` applies the expert.
 """
 function decode_mxfp4!(buffer::AbstractMatrix{Float32}, w::MXFP4Weights, expert::Integer)
-    size(buffer) == (_n_in(w), _n_out(w)) ||
-        throw(DimensionMismatch("buffer $(size(buffer)), expected $((_n_in(w), _n_out(w)))"))
+    size(buffer) == (_n_in(w), _n_out(w)) || throw(
+        DimensionMismatch("buffer $(size(buffer)), expected $((_n_in(w), _n_out(w)))")
+    )
     n_blocks, n_out = size(w.blocks, 2), _n_out(w)
     blocks, scales, e = vec(w.blocks), vec(w.scales), Int(expert)
     Threads.@threads for r in 1:n_out
@@ -125,12 +127,17 @@ end
 
 Flux.@layer GptOssExperts
 
-function GptOssExperts(hidden::Integer, intermediate::Integer, n_experts::Integer; limit::Real=7.0)
+function GptOssExperts(
+    hidden::Integer, intermediate::Integer, n_experts::Integer; limit::Real=7.0
+)
     init = Flux.glorot_uniform
     return GptOssExperts(
-        init(2intermediate, hidden, n_experts), zeros(Float32, 2intermediate, n_experts),
-        init(hidden, intermediate, n_experts), zeros(Float32, hidden, n_experts),
-        1.702f0, Float32(limit),
+        init(2intermediate, hidden, n_experts),
+        zeros(Float32, 2intermediate, n_experts),
+        init(hidden, intermediate, n_experts),
+        zeros(Float32, hidden, n_experts),
+        1.702f0,
+        Float32(limit),
     )
 end
 
@@ -151,9 +158,12 @@ read once per four tokens, and the work is threaded over output rows. Up to a fe
 dozen tokens this beats decoding the expert for BLAS, which writes and rereads
 32 bits per weight where this reads 4.25.
 """
-function mxfp4_mul!(y::AbstractMatrix{Float32}, w::MXFP4Weights, expert::Integer, x::AbstractMatrix{Float32})
+function mxfp4_mul!(
+    y::AbstractMatrix{Float32}, w::MXFP4Weights, expert::Integer, x::AbstractMatrix{Float32}
+)
     n_blocks, n_out, n_tok = size(w.blocks, 2), _n_out(w), size(x, 2)
-    size(x, 1) == _n_in(w) || throw(DimensionMismatch("x has $(size(x, 1)) rows, expected $(_n_in(w))"))
+    size(x, 1) == _n_in(w) ||
+        throw(DimensionMismatch("x has $(size(x, 1)) rows, expected $(_n_in(w))"))
     size(y) == (n_out, n_tok) ||
         throw(DimensionMismatch("y is $(size(y)), expected $((n_out, n_tok))"))
     # Flat views in file order: row `r` of expert `e` is one contiguous run.
@@ -168,7 +178,9 @@ function mxfp4_mul!(y::AbstractMatrix{Float32}, w::MXFP4Weights, expert::Integer
                 offset, col = 16 * (row * n_blocks + g - 1), 32 * (g - 1)
                 @simd for b in 1:16
                     lo, hi = _FP4_PAIRS[blocks[offset + b] + 1]
-                    block = muladd(lo, x[col + 2b - 1, 1], muladd(hi, x[col + 2b, 1], block))
+                    block = muladd(
+                        lo, x[col + 2b - 1, 1], muladd(hi, x[col + 2b, 1], block)
+                    )
                 end
                 acc = muladd(block, _E8M0[scales[row * n_blocks + g] + 1], acc)
             end
@@ -208,7 +220,9 @@ end
 _apply_expert(w::AbstractArray{<:Real,3}, e::Int, x, _) = view(w, :, :, e) * x
 function _apply_expert(w::MXFP4Weights, e::Int, x, buffer)
     if size(x, 2) <= _MXFP4_FUSED_MAX_TOKENS || isnothing(buffer)
-        return mxfp4_mul!(Matrix{Float32}(undef, _n_out(w), size(x, 2)), w, e, Matrix{Float32}(x))
+        return mxfp4_mul!(
+            Matrix{Float32}(undef, _n_out(w), size(x, 2)), w, e, Matrix{Float32}(x)
+        )
     end
     return transpose(decode_mxfp4!(buffer, w, e)) * x
 end
@@ -270,7 +284,8 @@ function (m::GptOssMLP)(x::AbstractArray)
         tokens = assigned[e]
         isempty(tokens) && continue
         xs = flat[:, tokens]
-        gate_up = _apply_expert(ex.gate_up, e, xs, gate_up_buffer) .+ view(ex.gate_up_bias, :, e)
+        gate_up =
+            _apply_expert(ex.gate_up, e, xs, gate_up_buffer) .+ view(ex.gate_up_bias, :, e)
         act = _clamped_swiglu(gate_up, ex.alpha, ex.limit)
         y = _apply_expert(ex.down, e, act, down_buffer) .+ view(ex.down_bias, :, e)
         out[:, tokens] .+= y .* reshape(weights[e], 1, :)
@@ -310,9 +325,15 @@ function _gpt_oss_attention(cfg::GptOssConfig, rope, layer::Int)
     kind in (:sliding_attention, :full_attention) ||
         throw(ArgumentError("unsupported gpt-oss layer type `$(kind)`"))
     return GQA(
-        cfg.hidden_size, cfg.num_attention_heads, cfg.num_key_value_heads, cfg.head_dim, rope;
+        cfg.hidden_size,
+        cfg.num_attention_heads,
+        cfg.num_key_value_heads,
+        cfg.head_dim,
+        rope;
         window_size=kind === :sliding_attention ? cfg.sliding_window : nothing,
-        qkv_bias=cfg.attention_bias, wo_bias=cfg.attention_bias, sinks=true,
+        qkv_bias=cfg.attention_bias,
+        wo_bias=cfg.attention_bias,
+        sinks=true,
     )
 end
 
@@ -337,7 +358,9 @@ function _gpt_oss_model(cfg::GptOssConfig, experts::AbstractVector)
         ) for i in 1:(cfg.num_hidden_layers)
     ]
     model = DecoderModel(
-        TokenEmbedding(cfg.vocab_size, cfg.hidden_size), layers, RMSNorm(cfg.hidden_size, eps)
+        TokenEmbedding(cfg.vocab_size, cfg.hidden_size),
+        layers,
+        RMSNorm(cfg.hidden_size, eps),
     )
     return GptOssForCausalLM(cfg, model, Linear(cfg.hidden_size, cfg.vocab_size))
 end
@@ -345,7 +368,9 @@ end
 function GptOssForCausalLM(cfg::GptOssConfig)
     experts = [
         GptOssExperts(
-            cfg.hidden_size, cfg.intermediate_size, cfg.num_local_experts;
+            cfg.hidden_size,
+            cfg.intermediate_size,
+            cfg.num_local_experts;
             limit=cfg.swiglu_limit,
         ) for _ in 1:(cfg.num_hidden_layers)
     ]
@@ -361,7 +386,8 @@ function _checkpoint_experts(weights, i::Int, proj::String)
     blocks = _expert_key(i, proj * "_blocks")
     if haskey(weights, blocks)
         return MXFP4Weights(
-            _file_order(weights[blocks]), _file_order(weights[_expert_key(i, proj * "_scales")])
+            _file_order(weights[blocks]),
+            _file_order(weights[_expert_key(i, proj * "_scales")]),
         )
     end
     return Array{Float32}(_file_order(weights[_expert_key(i, proj)]))
@@ -414,22 +440,32 @@ function gpt_oss_state_dict_map(cfg::GptOssConfig)
     for i in 0:(cfg.num_hidden_layers - 1)
         layer = (:model, :layers, i + 1)
         prefix = "model.layers.$(i)"
-        out["$(prefix).input_layernorm.weight"] = ((layer..., :input_layernorm, :weight), :as_is)
-        out["$(prefix).post_attention_layernorm.weight"] =
-            ((layer..., :post_attention_layernorm, :weight), :as_is)
-        for (hf, field) in (("q_proj", :wq), ("k_proj", :wk), ("v_proj", :wv), ("o_proj", :wo))
-            out["$(prefix).self_attn.$(hf).weight"] = ((layer..., :self_attn, field, :weight), :as_is)
+        out["$(prefix).input_layernorm.weight"] = (
+            (layer..., :input_layernorm, :weight), :as_is
+        )
+        out["$(prefix).post_attention_layernorm.weight"] = (
+            (layer..., :post_attention_layernorm, :weight), :as_is
+        )
+        for (hf, field) in
+            (("q_proj", :wq), ("k_proj", :wk), ("v_proj", :wv), ("o_proj", :wo))
+            out["$(prefix).self_attn.$(hf).weight"] = (
+                (layer..., :self_attn, field, :weight), :as_is
+            )
             if cfg.attention_bias
-                out["$(prefix).self_attn.$(hf).bias"] = ((layer..., :self_attn, field, :bias), :as_is)
+                out["$(prefix).self_attn.$(hf).bias"] = (
+                    (layer..., :self_attn, field, :bias), :as_is
+                )
             end
         end
         out["$(prefix).self_attn.sinks"] = ((layer..., :self_attn, :sinks), :as_is)
         out["$(prefix).mlp.router.weight"] = ((layer..., :mlp, :router, :weight), :as_is)
         out["$(prefix).mlp.router.bias"] = ((layer..., :mlp, :router, :bias), :as_is)
-        out["$(prefix).mlp.experts.gate_up_proj_bias"] =
-            ((layer..., :mlp, :experts, :gate_up_bias), :transpose)
-        out["$(prefix).mlp.experts.down_proj_bias"] =
-            ((layer..., :mlp, :experts, :down_bias), :transpose)
+        out["$(prefix).mlp.experts.gate_up_proj_bias"] = (
+            (layer..., :mlp, :experts, :gate_up_bias), :transpose
+        )
+        out["$(prefix).mlp.experts.down_proj_bias"] = (
+            (layer..., :mlp, :experts, :down_bias), :transpose
+        )
     end
     return out
 end
@@ -442,7 +478,9 @@ MXFP4 experts are decoded into the model's dense arrays, which is only sensible
 for small models; [`GptOssForCausalLM(cfg, weights)`](@ref GptOssForCausalLM)
 keeps them packed instead.
 """
-function load_state_dict!(lm::GptOssForCausalLM, weights::AbstractDict{String,<:AbstractArray})
+function load_state_dict!(
+    lm::GptOssForCausalLM, weights::AbstractDict{String,<:AbstractArray}
+)
     load_into!(lm, weights, gpt_oss_state_dict_map(lm.config))
     for (i, layer) in enumerate(lm.model.layers)
         ex = layer.mlp.experts
@@ -473,7 +511,8 @@ function build_caches(
     cfg = lm.config
     proto = lm.model.embed_tokens.weight
     return [
-        KVCache(proto, cfg.head_dim, cfg.num_key_value_heads, max_seq, batch_size; eltype=eltype)
-        for _ in 1:(cfg.num_hidden_layers)
+        KVCache(
+            proto, cfg.head_dim, cfg.num_key_value_heads, max_seq, batch_size; eltype=eltype
+        ) for _ in 1:(cfg.num_hidden_layers)
     ]
 end

@@ -393,7 +393,8 @@ end
     # Inverted, the pattern marks what to keep (HF's `Whitespace`).
     @test apply_pre(SplitPreTokenizer(r"\w+|[^\w\s]+", :removed, true), ["hi, you"]) ==
         ["hi", ",", "you"]
-    @test apply_pre(WhitespaceSplitPreTokenizer(), ["a \t b\u2028c", "  "]) == ["a", "b", "c"]
+    @test apply_pre(WhitespaceSplitPreTokenizer(), ["a \t b\u2028c", "  "]) ==
+        ["a", "b", "c"]
 end
 
 @testset "Metaspace split starts a piece at every replacement" begin
@@ -673,7 +674,8 @@ end
 
 @testset verbose = true "post-processor (special tokens)" begin
     _write(dir, spec) = (p = joinpath(dir, "tokenizer.json");
-        open(io -> JSON3.write(io, spec), p, "w"); p)
+    open(io -> JSON3.write(io, spec), p, "w");
+    p)
 
     @testset "TemplateProcessing wraps the sequence" begin
         mktempdir() do dir
@@ -687,8 +689,10 @@ end
                     Dict("SpecialToken" => Dict("id" => "[SEP]", "type_id" => 0)),
                 ],
                 "special_tokens" => Dict(
-                    "[CLS]" => Dict("id" => "[CLS]", "ids" => [cls], "tokens" => ["[CLS]"]),
-                    "[SEP]" => Dict("id" => "[SEP]", "ids" => [sep], "tokens" => ["[SEP]"]),
+                    "[CLS]" =>
+                        Dict("id" => "[CLS]", "ids" => [cls], "tokens" => ["[CLS]"]),
+                    "[SEP]" =>
+                        Dict("id" => "[SEP]", "ids" => [sep], "tokens" => ["[SEP]"]),
                 ),
             )
             tk = load_tokenizer(_write(dir, spec))
@@ -737,8 +741,10 @@ end
                     Dict("type" => "ByteLevel", "trim_offsets" => true),
                     Dict(
                         "type" => "RobertaProcessing",
-                        "cls" => ["<s>", 0], "sep" => ["</s>", 2],
-                        "trim_offsets" => true, "add_prefix_space" => false,
+                        "cls" => ["<s>", 0],
+                        "sep" => ["</s>", 2],
+                        "trim_offsets" => true,
+                        "add_prefix_space" => false,
                     ),
                 ],
             )
@@ -871,7 +877,8 @@ end
     end
 
     _write(dir, spec) = (p = joinpath(dir, "tokenizer.json");
-        open(io -> JSON3.write(io, spec), p, "w"); p)
+    open(io -> JSON3.write(io, spec), p, "w");
+    p)
 
     @testset "pads to the longest and reports the mask" begin
         mktempdir() do dir
@@ -909,9 +916,7 @@ end
         mktempdir() do dir
             spec, cls, sep, _ = _batch_fixture()
             tk = load_tokenizer(_write(dir, spec))
-            ids, _ = encode_batch(
-                tk, ["hello there world"]; truncation=true, max_length=5
-            )
+            ids, _ = encode_batch(tk, ["hello there world"]; truncation=true, max_length=5)
             @test size(ids, 1) == 5
             # Truncating must not cost the trailing separator.
             @test ids[1, 1] == cls
@@ -939,9 +944,7 @@ end
             @test isnothing(pad_token_id(tk))
             @test_throws ArgumentError encode_batch(tk, ["hi", "hello there"])
             # Naming an id (the EOS is the usual choice) is enough.
-            ids, mask = encode_batch(
-                tk, ["hi", "hello there"]; pad_id=FIXTURE_ENDOFTEXT_ID
-            )
+            ids, mask = encode_batch(tk, ["hi", "hello there"]; pad_id=FIXTURE_ENDOFTEXT_ID)
             @test all(ids[.!mask] .== FIXTURE_ENDOFTEXT_ID)
             # Equal-length inputs need no pad token at all.
             @test encode_batch(tk, ["hi", "hi"])[1] isa Matrix{Int}

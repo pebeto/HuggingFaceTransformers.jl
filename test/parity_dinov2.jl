@@ -2,8 +2,7 @@ using Test
 using JSON3
 using HuggingFaceTransformers.HFHub: snapshot_download
 using HuggingFaceTransformers.Models:
-    load_weights, Dinov2Config, Dinov2Model, load_state_dict!, config_from_json,
-    read_config
+    load_weights, Dinov2Config, Dinov2Model, load_state_dict!, config_from_json, read_config
 
 # DINOv2 parity: the CLS feature (HF `pooler_output`, i.e. the CLS token after
 # the final LayerNorm). Both sides feed the same closed-form pixel tensor, so this
@@ -30,8 +29,9 @@ const SELECTED = _selected_variants(get(ENV, "HFT_TEST_PARITY_DINOV2", ""))
 # The canonical parser lives in Models; the test exercises it rather than keeping
 # a second copy that can drift (this one read `intermediate_size`, which DINOv2's
 # config.json does not have).
-_load_dinov2_config(snapshot_dir::AbstractString) =
-    config_from_json(Dinov2Config, read_config(snapshot_dir))
+function _load_dinov2_config(snapshot_dir::AbstractString)
+    return config_from_json(Dinov2Config, read_config(snapshot_dir))
+end
 
 # The input is regenerated rather than stored; see test/parity_inputs.jl.
 include("parity_inputs.jl")

@@ -8,7 +8,9 @@ using HuggingFaceTransformers.Models:
 
 isdefined(@__MODULE__, :image_pattern) || include("parity_inputs.jl")
 
-const _IMAGE_PROCESSOR_FIXTURE = joinpath(@__DIR__, "fixtures", "image_processor_parity.json")
+const _IMAGE_PROCESSOR_FIXTURE = joinpath(
+    @__DIR__, "fixtures", "image_processor_parity.json"
+)
 
 function _processor_from_config(config; model_type=nothing)
     dir = mktempdir()
@@ -48,8 +50,9 @@ end
     image = image_pattern(67, 91)
 
     @testset "a resize to the input size is the identity" begin
-        proc = ImageProcessor(; size=(67, 91), image_mean=nothing, image_std=nothing,
-            rescale_factor=nothing)
+        proc = ImageProcessor(;
+            size=(67, 91), image_mean=nothing, image_std=nothing, rescale_factor=nothing
+        )
         @test proc(image)[:, :, :, 1] == Float32.(image)
     end
 
@@ -57,8 +60,13 @@ end
         # The weights of each output pixel sum to one, in fixed point too.
         flat = fill(UInt8(173), 3, 41, 29)
         for resample in (:bilinear, :bicubic), dims in ((16, 16), (80, 50))
-            proc = ImageProcessor(; size=dims, resample, image_mean=nothing, image_std=nothing,
-                rescale_factor=nothing)
+            proc = ImageProcessor(;
+                size=dims,
+                resample,
+                image_mean=nothing,
+                image_std=nothing,
+                rescale_factor=nothing,
+            )
             @test all(==(173.0f0), proc(flat))
         end
     end
@@ -70,16 +78,22 @@ end
     end
 
     @testset "center crop pads small images with zeros" begin
-        proc = ImageProcessor(; size=nothing, crop_size=(5, 4), image_mean=nothing,
-            image_std=nothing, rescale_factor=nothing)
+        proc = ImageProcessor(;
+            size=nothing,
+            crop_size=(5, 4),
+            image_mean=nothing,
+            image_std=nothing,
+            rescale_factor=nothing,
+        )
         px = proc(fill(UInt8(9), 1, 2, 3))[1, :, :, 1]
         # Rows: 3 of padding split 1 above, 2 below. Columns: 1 split 0 left, 1 right.
         @test px == Float32[0 0 0 0; 9 9 9 0; 9 9 9 0; 0 0 0 0; 0 0 0 0]
     end
 
     @testset "normalization folds the rescale in" begin
-        proc = ImageProcessor(; size=nothing, image_mean=(0.25, 0.5, 0.75),
-            image_std=(0.5, 0.25, 0.125))
+        proc = ImageProcessor(;
+            size=nothing, image_mean=(0.25, 0.5, 0.75), image_std=(0.5, 0.25, 0.125)
+        )
         px = proc(fill(UInt8(255), 3, 1, 1))
         @test vec(px) ≈ [1.5, 2.0, 2.0]
     end
@@ -109,8 +123,15 @@ end
     end
 
     @testset "pixel values fit the model" begin
-        cfg = ViTConfig(; image_size=32, patch_size=8, hidden_size=16, num_hidden_layers=1,
-            num_attention_heads=2, intermediate_size=32, num_labels=5)
+        cfg = ViTConfig(;
+            image_size=32,
+            patch_size=8,
+            hidden_size=16,
+            num_hidden_layers=1,
+            num_attention_heads=2,
+            intermediate_size=32,
+            num_labels=5,
+        )
         out = ViTForImageClassification(cfg)(ImageProcessor(; size=(32, 32))(image))
         @test size(out) == (5, 1)
         @test all(isfinite, out)
@@ -146,34 +167,52 @@ end
         @test proc.resample === :bicubic
         @test proc.image_mean ≈ [0.48145466, 0.4578275, 0.40821073]
 
-        proc = _processor_from_config(Dict("image_processor_type" => "SiglipImageProcessor"))
+        proc = _processor_from_config(
+            Dict("image_processor_type" => "SiglipImageProcessor")
+        )
         @test proc.size == (224, 224) && isnothing(proc.crop_size)
         @test proc.resample === :bicubic
     end
 
     @testset "a bare integer size follows the class" begin
-        square = _processor_from_config(Dict("image_processor_type" => "ViTImageProcessor", "size" => 32))
+        square = _processor_from_config(
+            Dict("image_processor_type" => "ViTImageProcessor", "size" => 32)
+        )
         @test square.size == (32, 32)
-        edge = _processor_from_config(Dict("image_processor_type" => "CLIPImageProcessor", "size" => 32))
+        edge = _processor_from_config(
+            Dict("image_processor_type" => "CLIPImageProcessor", "size" => 32)
+        )
         @test edge.shortest_edge == 32
     end
 
     @testset "falls back on config.json's model type" begin
         # google/vit-base-patch16-224 ships exactly this: no class named.
         proc = _processor_from_config(
-            Dict("do_normalize" => true, "do_resize" => true, "size" => 224,
-                "image_mean" => [0.5, 0.5, 0.5], "image_std" => [0.5, 0.5, 0.5]);
+            Dict(
+                "do_normalize" => true,
+                "do_resize" => true,
+                "size" => 224,
+                "image_mean" => [0.5, 0.5, 0.5],
+                "image_std" => [0.5, 0.5, 0.5],
+            );
             model_type="vit",
         )
         @test proc.size == (224, 224) && proc.resample === :bilinear
-        @test_throws ArgumentError _processor_from_config(Dict("size" => 224); model_type="bert")
+        @test_throws ArgumentError _processor_from_config(
+            Dict("size" => 224); model_type="bert"
+        )
         @test_throws ArgumentError _processor_from_config(Dict("size" => 224))
     end
 
     @testset "disabled steps become nothing" begin
         proc = _processor_from_config(
-            Dict("image_processor_type" => "BitImageProcessor", "do_resize" => false,
-                "do_center_crop" => false, "do_rescale" => false, "do_normalize" => false),
+            Dict(
+                "image_processor_type" => "BitImageProcessor",
+                "do_resize" => false,
+                "do_center_crop" => false,
+                "do_rescale" => false,
+                "do_normalize" => false,
+            ),
         )
         @test isnothing(proc.size) && isnothing(proc.shortest_edge)
         @test isnothing(proc.crop_size) && isnothing(proc.rescale_factor)
@@ -184,10 +223,10 @@ end
         vit(extra) = merge(Dict("image_processor_type" => "ViTImageProcessor"), extra)
         @test_throws ArgumentError _processor_from_config(vit(Dict("resample" => 1)))
         @test_throws ArgumentError _processor_from_config(
-            vit(Dict("size" => Dict("shortest_edge" => 224, "longest_edge" => 448))),
+            vit(Dict("size" => Dict("shortest_edge" => 224, "longest_edge" => 448)))
         )
         @test_throws ArgumentError _processor_from_config(
-            Dict("image_processor_type" => "LlavaNextImageProcessor"),
+            Dict("image_processor_type" => "LlavaNextImageProcessor")
         )
         @test_throws ArgumentError load_image_processor(mktempdir())
     end

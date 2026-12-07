@@ -4,16 +4,23 @@ using HuggingFaceTransformers.HFHub: snapshot_download
 using HuggingFaceTransformers.Tokenizers: load_tokenizer, encode
 using HuggingFaceTransformers.Generation: load_chat_template, generate
 using HuggingFaceTransformers.Models:
-    Qwen3_5Config, Qwen3_5ForCausalLM, NVFP4Matrix, FP8Matrix, BF16Matrix, config_from_json,
-    read_config, load_weights
+    Qwen3_5Config,
+    Qwen3_5ForCausalLM,
+    NVFP4Matrix,
+    FP8Matrix,
+    BF16Matrix,
+    config_from_json,
+    read_config,
+    load_weights
 
 # A compressed-tensors NVFP4/FP8 checkpoint is ~22 GB, so the reference is its first
 # four layers (three delta-net, one attention), recorded by
 # test/fixtures/record_qwen3_5_quantized_parity.py with the weights decoded exactly
 # and float32 activations. Gate:
 #   HFT_TEST_PARITY_QWEN3_5_QUANTIZED=1
-const _QWEN3_5_QUANTIZED_FIXTURE =
-    joinpath(@__DIR__, "fixtures", "qwen3_5_27b_nvfp4_4layer_parity.json")
+const _QWEN3_5_QUANTIZED_FIXTURE = joinpath(
+    @__DIR__, "fixtures", "qwen3_5_27b_nvfp4_4layer_parity.json"
+)
 
 function _first_layers(cfg::Qwen3_5Config, n::Int)
     fields = Dict(f => getfield(cfg, f) for f in fieldnames(Qwen3_5Config))
@@ -35,7 +42,9 @@ else
         tokenizer = load_tokenizer(dir)
         @test encode(tokenizer, String(fx.prompt)) == ids
 
-        cfg = _first_layers(config_from_json(Qwen3_5Config, read_config(dir)), Int(fx.num_hidden_layers))
+        cfg = _first_layers(
+            config_from_json(Qwen3_5Config, read_config(dir)), Int(fx.num_hidden_layers)
+        )
         lm = Qwen3_5ForCausalLM(cfg, load_weights(dir))
         # Packed as stored: NVFP4 MLPs, FP8 projections and head, bf16 embeddings.
         @test lm.model.layers[1].mlp.gate_proj.weight isa NVFP4Matrix

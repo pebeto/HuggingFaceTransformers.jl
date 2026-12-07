@@ -234,7 +234,8 @@ function download_file(
         )
         cached_commit = strip(read(refs_file, String))
         snapshot_path = joinpath(repo_folder, "snapshots", cached_commit, filename)
-        ispath(snapshot_path) || throw(KeyError("$(ref.repo_id)@$(cached_commit):$filename"))
+        ispath(snapshot_path) ||
+            throw(KeyError("$(ref.repo_id)@$(cached_commit):$filename"))
         return snapshot_path
     end
 

@@ -9,9 +9,20 @@ using HuggingFaceTransformers.Generation: load_chat_template, load_generation_co
 using HuggingFaceTransformers.Models: LlamaRopeScaling
 using HuggingFaceTransformers.Layers: RoPE
 using HuggingFaceTransformers.Models:
-    LlamaConfig, QwenConfig, GemmaConfig, LlamaForCausalLM, QwenForCausalLM, GemmaForCausalLM,
-    llama_state_dict_map, qwen_state_dict_map, gemma_state_dict_map, config_from_json,
-    load_gguf_model, _resolve, GGUFMatrix, GGUFEmbedding
+    LlamaConfig,
+    QwenConfig,
+    GemmaConfig,
+    LlamaForCausalLM,
+    QwenForCausalLM,
+    GemmaForCausalLM,
+    llama_state_dict_map,
+    qwen_state_dict_map,
+    gemma_state_dict_map,
+    config_from_json,
+    load_gguf_model,
+    _resolve,
+    GGUFMatrix,
+    GGUFEmbedding
 
 # Minimal GGUF writer, used only to build round-trip fixtures in-process.
 _w(io, x) = write(io, htol(x))
@@ -250,13 +261,20 @@ end
 @testset verbose = true "every decoded type matches gguf-py on real blocks" begin
     # Two blocks per type cut from published GGUF files, with gguf-py's
     # dequantization of them; see test/fixtures/record_gguf_blocks.py.
-    blocks = JSON3.read(read(joinpath(@__DIR__, "fixtures", "gguf_quant_blocks.json"), String))
+    blocks = JSON3.read(
+        read(joinpath(@__DIR__, "fixtures", "gguf_quant_blocks.json"), String)
+    )
     mktempdir() do dir
         for (name, b) in pairs(blocks)
             values = Float32.(b.values)
             path = joinpath(dir, "$(name).gguf")
-            _write_gguf(path; metadata=Pair{String,Tuple{Int,Any}}[],
-                tensors=Dict("t" => (Int(b.type), [length(values)], hex2bytes(String(b.bytes)))))
+            _write_gguf(
+                path;
+                metadata=Pair{String,Tuple{Int,Any}}[],
+                tensors=Dict(
+                    "t" => (Int(b.type), [length(values)], hex2bytes(String(b.bytes)))
+                ),
+            )
             f = load_gguf(path)
             @testset "$(name)" begin
                 @test f.tensor_types["t"] == String(name)
@@ -271,13 +289,19 @@ end
         x = Float32[1.5, -2.25, 3.0f-3, 65504]
         bits = UInt16.(reinterpret(UInt32, x) .>> 16)
         path = joinpath(dir, "bf16.gguf")
-        _write_gguf(path; metadata=Pair{String,Tuple{Int,Any}}[],
-            tensors=Dict("t" => (30, [4], collect(reinterpret(UInt8, bits)))))
+        _write_gguf(
+            path;
+            metadata=Pair{String,Tuple{Int,Any}}[],
+            tensors=Dict("t" => (30, [4], collect(reinterpret(UInt8, bits)))),
+        )
         @test load_gguf(path).tensors["t"] == reinterpret(Float32, UInt32.(bits) .<< 16)
         path = joinpath(dir, "f64.gguf")
         y = [1 / 3, -2.0]
-        _write_gguf(path; metadata=Pair{String,Tuple{Int,Any}}[],
-            tensors=Dict("t" => (28, [2], collect(reinterpret(UInt8, y)))))
+        _write_gguf(
+            path;
+            metadata=Pair{String,Tuple{Int,Any}}[],
+            tensors=Dict("t" => (28, [2], collect(reinterpret(UInt8, y)))),
+        )
         f = load_gguf(path)
         @test f.tensor_types["t"] == "F64" && f.tensors["t"] == Float32.(y)
     end
@@ -290,11 +314,16 @@ function _gguf_name(hf, arch)
     hf == "lm_head.weight" && return "output.weight"
     m = match(r"^model\.layers\.(\d+)\.(.+)\.(weight|bias)$", hf)
     table = Dict(
-        "input_layernorm" => "attn_norm", "self_attn.q_proj" => "attn_q",
-        "self_attn.k_proj" => "attn_k", "self_attn.v_proj" => "attn_v",
-        "self_attn.o_proj" => "attn_output", "self_attn.q_norm" => "attn_q_norm",
-        "self_attn.k_norm" => "attn_k_norm", "mlp.gate_proj" => "ffn_gate",
-        "mlp.up_proj" => "ffn_up", "mlp.down_proj" => "ffn_down",
+        "input_layernorm" => "attn_norm",
+        "self_attn.q_proj" => "attn_q",
+        "self_attn.k_proj" => "attn_k",
+        "self_attn.v_proj" => "attn_v",
+        "self_attn.o_proj" => "attn_output",
+        "self_attn.q_norm" => "attn_q_norm",
+        "self_attn.k_norm" => "attn_k_norm",
+        "mlp.gate_proj" => "ffn_gate",
+        "mlp.up_proj" => "ffn_up",
+        "mlp.down_proj" => "ffn_down",
         "post_attention_layernorm" => arch == "gemma2" ? "post_attention_norm" : "ffn_norm",
         "pre_feedforward_layernorm" => "ffn_norm",
         "post_feedforward_layernorm" => "post_ffw_norm",
@@ -316,22 +345,37 @@ end
 
 # Fill every mapped weight of `lm` with random values, then write the model as
 # llama.cpp would: F32 tensors, GGML's (in, out) layout, its names and metadata.
-function _write_model_gguf(path, lm, cfg, mapping, arch; extra_meta=[], extra_tensors=Dict())
+function _write_model_gguf(
+    path, lm, cfg, mapping, arch; extra_meta=[], extra_tensors=Dict()
+)
     rng = Xoshiro(31)
     tensors = Dict{String,Tuple{Int,Vector{Int},Vector{UInt8}}}()
     for (key, (p, transform)) in mapping
         a = _resolve(lm, p)
-        a .= endswith(key, "norm.weight") ? 0.1f0 .* randn(rng, Float32, size(a)) .+ (arch == "gemma2" ? 0 : 1) :
+        a .= if endswith(key, "norm.weight")
+            0.1f0 .* randn(rng, Float32, size(a)) .+ (arch == "gemma2" ? 0 : 1)
+        else
             0.2f0 .* randn(rng, Float32, size(a))
+        end
         hf = transform === :transpose ? permutedims(a, (2, 1)) : copy(a)
         arch == "gemma2" && endswith(key, "norm.weight") && (hf = hf .+ 1)
         if arch == "llama" && occursin(r"[qk]_proj\.weight$", key)
-            hf = _permute_rotary(hf, endswith(key, "q_proj.weight") ? cfg.num_attention_heads : cfg.num_key_value_heads)
+            hf = _permute_rotary(
+                hf,
+                if endswith(key, "q_proj.weight")
+                    cfg.num_attention_heads
+                else
+                    cfg.num_key_value_heads
+                end,
+            )
         end
         ggml = ndims(hf) == 2 ? permutedims(hf, (2, 1)) : hf
-        tensors[_gguf_name(key, arch)] = (0, collect(size(ggml)), collect(reinterpret(UInt8, vec(ggml))))
+        tensors[_gguf_name(key, arch)] = (
+            0, collect(size(ggml)), collect(reinterpret(UInt8, vec(ggml)))
+        )
     end
-    cfg.tie_word_embeddings && (lm.lm_head.weight .= permutedims(lm.model.embed_tokens.weight, (2, 1)))
+    cfg.tie_word_embeddings &&
+        (lm.lm_head.weight .= permutedims(lm.model.embed_tokens.weight, (2, 1)))
     merge!(tensors, extra_tensors)
     meta = Pair{String,Tuple{Int,Any}}[
         "general.architecture" => (8, arch),
@@ -351,31 +395,83 @@ end
 
 @testset verbose = true "a GGUF file builds the model it was written from" begin
     common = Dict{Symbol,Any}(
-        :vocab_size => 64, :hidden_size => 32, :intermediate_size => 48,
-        :num_hidden_layers => 2, :num_attention_heads => 4, :num_key_value_heads => 2,
-        :head_dim => 8, :max_position_embeddings => 64, :rope_theta => 10_000.0,
+        :vocab_size => 64,
+        :hidden_size => 32,
+        :intermediate_size => 48,
+        :num_hidden_layers => 2,
+        :num_attention_heads => 4,
+        :num_key_value_heads => 2,
+        :head_dim => 8,
+        :max_position_embeddings => 64,
+        :rope_theta => 10_000.0,
         :rms_norm_eps => 1.0e-6,
     )
     ids = reshape([1, 5, 9, 2, 40, 7], :, 1)
     cases = (
-        ("llama", LlamaForCausalLM, config_from_json(LlamaConfig, merge(common, Dict(:tie_word_embeddings => false))),
-            llama_state_dict_map, []),
-        ("qwen3", QwenForCausalLM, config_from_json(QwenConfig, merge(common, Dict(:model_type => "qwen3", :tie_word_embeddings => true))),
-            qwen_state_dict_map, []),
-        ("qwen2", QwenForCausalLM, config_from_json(QwenConfig, merge(common, Dict(:model_type => "qwen2", :tie_word_embeddings => true))),
-            qwen_state_dict_map, []),
-        ("gemma2", GemmaForCausalLM,
-            config_from_json(GemmaConfig, merge(common, Dict(:sliding_window => 4, :attn_logit_softcapping => 50.0,
-                :final_logit_softcapping => 30.0, :query_pre_attn_scalar => 8))),
+        (
+            "llama",
+            LlamaForCausalLM,
+            config_from_json(
+                LlamaConfig, merge(common, Dict(:tie_word_embeddings => false))
+            ),
+            llama_state_dict_map,
+            [],
+        ),
+        (
+            "qwen3",
+            QwenForCausalLM,
+            config_from_json(
+                QwenConfig,
+                merge(common, Dict(:model_type => "qwen3", :tie_word_embeddings => true)),
+            ),
+            qwen_state_dict_map,
+            [],
+        ),
+        (
+            "qwen2",
+            QwenForCausalLM,
+            config_from_json(
+                QwenConfig,
+                merge(common, Dict(:model_type => "qwen2", :tie_word_embeddings => true)),
+            ),
+            qwen_state_dict_map,
+            [],
+        ),
+        (
+            "gemma2",
+            GemmaForCausalLM,
+            config_from_json(
+                GemmaConfig,
+                merge(
+                    common,
+                    Dict(
+                        :sliding_window => 4,
+                        :attn_logit_softcapping => 50.0,
+                        :final_logit_softcapping => 30.0,
+                        :query_pre_attn_scalar => 8,
+                    ),
+                ),
+            ),
             gemma_state_dict_map,
-            ["gemma2.attention.sliding_window" => (4, 4), "gemma2.attn_logit_softcapping" => (6, 50.0),
-             "gemma2.final_logit_softcapping" => (6, 30.0)]),
+            [
+                "gemma2.attention.sliding_window" => (4, 4),
+                "gemma2.attn_logit_softcapping" => (6, 50.0),
+                "gemma2.final_logit_softcapping" => (6, 30.0),
+            ],
+        ),
     )
     mktempdir() do dir
         for (arch, T, cfg, map_fn, meta) in cases
             @testset "$(arch)" begin
                 lm = T(cfg)
-                path = _write_model_gguf(joinpath(dir, "$(arch).gguf"), lm, cfg, map_fn(cfg), arch; extra_meta=meta)
+                path = _write_model_gguf(
+                    joinpath(dir, "$(arch).gguf"),
+                    lm,
+                    cfg,
+                    map_fn(cfg),
+                    arch;
+                    extra_meta=meta,
+                )
                 loaded = load_gguf_model(path)
                 @test loaded isa T && loaded.config == cfg
                 @test loaded.model.layers[1].self_attn.wq.weight isa GGUFMatrix
@@ -384,22 +480,38 @@ end
                 dense = load_gguf_model(path; packed=false)
                 @test dense.model.layers[1].self_attn.wq.weight isa Matrix{Float32}
                 @test dense(ids) ≈ lm(ids) rtol = 1.0e-5
-                arch == "llama" && @test HuggingFaceTransformers.load(path)(ids) ≈ lm(ids) rtol = 1.0e-5
+                arch == "llama" &&
+                    @test HuggingFaceTransformers.load(path)(ids) ≈ lm(ids) rtol = 1.0e-5
             end
         end
 
         cfg = cases[1][3]
         lm = LlamaForCausalLM(cfg)
         extra(name) = Dict(name => (0, [4], zeros(UInt8, 16)))
-        path = _write_model_gguf(joinpath(dir, "extra.gguf"), lm, cfg, llama_state_dict_map(cfg), "llama";
-            extra_tensors=extra("blk.0.attn_unknown.weight"))
+        path = _write_model_gguf(
+            joinpath(dir, "extra.gguf"),
+            lm,
+            cfg,
+            llama_state_dict_map(cfg),
+            "llama";
+            extra_tensors=extra("blk.0.attn_unknown.weight"),
+        )
         @test_throws ArgumentError load_gguf_model(path)
-        path = _write_model_gguf(joinpath(dir, "freqs.gguf"), lm, cfg, llama_state_dict_map(cfg), "llama";
-            extra_tensors=Dict("rope_freqs.weight" => (0, [3], zeros(UInt8, 12))))
+        path = _write_model_gguf(
+            joinpath(dir, "freqs.gguf"),
+            lm,
+            cfg,
+            llama_state_dict_map(cfg),
+            "llama";
+            extra_tensors=Dict("rope_freqs.weight" => (0, [3], zeros(UInt8, 12))),
+        )
         @test_throws DimensionMismatch load_gguf_model(path)
         path = joinpath(dir, "phi.gguf")
-        _write_gguf(path; metadata=["general.architecture" => (8, "phi2")],
-            tensors=Dict{String,Tuple{Int,Vector{Int},Vector{UInt8}}}())
+        _write_gguf(
+            path;
+            metadata=["general.architecture" => (8, "phi2")],
+            tensors=Dict{String,Tuple{Int,Vector{Int},Vector{UInt8}}}(),
+        )
         @test_throws ArgumentError load_gguf_model(path)
     end
 end
@@ -408,7 +520,9 @@ end
     # Rows built from the real blocks of each type, two block orders alternating, so
     # the fused kernels and the decode-then-multiply ones meet the same bytes the
     # reference decoder reads exactly.
-    blocks = JSON3.read(read(joinpath(@__DIR__, "fixtures", "gguf_quant_blocks.json"), String))
+    blocks = JSON3.read(
+        read(joinpath(@__DIR__, "fixtures", "gguf_quant_blocks.json"), String)
+    )
     rng = Xoshiro(41)
     for (name, b) in pairs(blocks)
         bytes = hex2bytes(String(b.bytes))
@@ -416,10 +530,20 @@ end
         rows = [isodd(r) ? bytes : [bytes[(half + 1):end]; bytes[1:half]] for r in 1:9]
         n_in = length(b.values)
         m = GGUFMatrix(Int(b.type), reduce(vcat, rows), 9, n_in)
-        dense = reduce(hcat, [HuggingFaceTransformers.GGUF._dequantize!(Vector{Float32}(undef, n_in), Val(Int(b.type)), r) for r in rows])'
+        dense =
+            reduce(
+                hcat,
+                [
+                    HuggingFaceTransformers.GGUF._dequantize!(
+                        Vector{Float32}(undef, n_in), Val(Int(b.type)), r
+                    ) for r in rows
+                ],
+            )'
         @testset "$(name)" begin
             @test size(m) == (9, n_in) && m[2, n_in] == dense[2, n_in]
-            @test all(n -> (x = randn(rng, Float32, n_in, n); m * x ≈ dense * x), (1, 2, 5, 9))
+            @test all(
+                n -> (x = randn(rng, Float32, n_in, n); m * x ≈ dense * x), (1, 2, 5, 9)
+            )
             @test m * ones(Float32, n_in) ≈ dense * ones(Float32, n_in)
             @test GGUFEmbedding(m)[:, [3, 1]] == permutedims(dense[[3, 1], :], (2, 1))
         end
@@ -437,54 +561,103 @@ end
         tokens = [bytes; "Ġt"; "he"; "Ġthe"; "ca"; "caf"; "<|im_end|>"; "<tool>"]
         types = [fill(1, 261); 3; 4]
         path = joinpath(dir, "bpe.gguf")
-        _write_gguf(path; metadata=[
-            "tokenizer.ggml.model" => (8, "gpt2"), "tokenizer.ggml.pre" => (8, "qwen2"),
-            "tokenizer.ggml.tokens" => (9, (8, tokens)), "tokenizer.ggml.token_type" => (9, (5, types)),
-            "tokenizer.ggml.merges" => (9, (8, merges)), "tokenizer.ggml.eos_token_id" => (4, 261),
-            "tokenizer.ggml.add_bos_token" => (7, false),
-            "tokenizer.chat_template" => (8, "{% for m in messages %}{{ m.content }}<|im_end|>{% endfor %}"),
-        ], tensors=Dict{String,Tuple{Int,Vector{Int},Vector{UInt8}}}())
+        _write_gguf(
+            path;
+            metadata=[
+                "tokenizer.ggml.model" => (8, "gpt2"),
+                "tokenizer.ggml.pre" => (8, "qwen2"),
+                "tokenizer.ggml.tokens" => (9, (8, tokens)),
+                "tokenizer.ggml.token_type" => (9, (5, types)),
+                "tokenizer.ggml.merges" => (9, (8, merges)),
+                "tokenizer.ggml.eos_token_id" => (4, 261),
+                "tokenizer.ggml.add_bos_token" => (7, false),
+                "tokenizer.chat_template" =>
+                    (8, "{% for m in messages %}{{ m.content }}<|im_end|>{% endfor %}"),
+            ],
+            tensors=Dict{String,Tuple{Int,Vector{Int},Vector{UInt8}}}(),
+        )
         regex = HuggingFaceTransformers.Tokenizers._QWEN2_SPLIT
         json = joinpath(dir, "tokenizer.json")
-        write(json, JSON3.write(Dict(
-            "model" => Dict("type" => "BPE", "vocab" => Dict(t => i - 1 for (i, t) in enumerate(tokens[1:261])), "merges" => merges),
-            "normalizer" => Dict("type" => "NFC"),
-            "pre_tokenizer" => Dict("type" => "Sequence", "pretokenizers" => [
-                Dict("type" => "Split", "pattern" => Dict("Regex" => regex), "behavior" => "Isolated"),
-                Dict("type" => "ByteLevel", "add_prefix_space" => false, "use_regex" => false)]),
-            "decoder" => Dict("type" => "ByteLevel"),
-            "added_tokens" => [Dict("id" => 261, "content" => "<|im_end|>", "special" => true),
-                               Dict("id" => 262, "content" => "<tool>", "special" => false)],
-        )))
+        write(
+            json,
+            JSON3.write(
+                Dict(
+                    "model" => Dict(
+                        "type" => "BPE",
+                        "vocab" =>
+                            Dict(t => i - 1 for (i, t) in enumerate(tokens[1:261])),
+                        "merges" => merges,
+                    ),
+                    "normalizer" => Dict("type" => "NFC"),
+                    "pre_tokenizer" => Dict(
+                        "type" => "Sequence",
+                        "pretokenizers" => [
+                            Dict(
+                                "type" => "Split",
+                                "pattern" => Dict("Regex" => regex),
+                                "behavior" => "Isolated",
+                            ),
+                            Dict(
+                                "type" => "ByteLevel",
+                                "add_prefix_space" => false,
+                                "use_regex" => false,
+                            ),
+                        ],
+                    ),
+                    "decoder" => Dict("type" => "ByteLevel"),
+                    "added_tokens" => [
+                        Dict("id" => 261, "content" => "<|im_end|>", "special" => true),
+                        Dict("id" => 262, "content" => "<tool>", "special" => false),
+                    ],
+                ),
+            ),
+        )
         gguf, ref = load_tokenizer(path), load_tokenizer(json)
-        for text in ("the theme café 1234", "the<|im_end|> <tool>x", "  spaces\\nand\\ttabs ñ")
+        for text in
+            ("the theme café 1234", "the<|im_end|> <tool>x", "  spaces\\nand\\ttabs ñ")
             @test encode(gguf, text) == encode(ref, text)
             @test decode(gguf, encode(gguf, text)) == text
         end
         @test 258 in encode(gguf, "the theme")
         @test decode(gguf, encode(gguf, "a<|im_end|>"); skip_special_tokens=true) == "a"
-        @test load_chat_template(path)([Dict("role" => "user", "content" => "hi")]) == "hi<|im_end|>"
+        @test load_chat_template(path)([Dict("role" => "user", "content" => "hi")]) ==
+            "hi<|im_end|>"
         @test load_generation_config(path).eos_token_id == [261]
 
         # SentencePiece: the merge order comes from the scores, a word boundary
         # becomes ▁, and characters outside the vocabulary fall back to bytes.
         pieces = ["▁", "h", "e", "l", "o", "▁h", "ll", "▁he", "llo", "▁hello", "▁▁"]
-        tokens = ["<unk>"; "<s>"; "</s>"; ["<0x$(uppercase(string(b; base=16, pad=2)))>" for b in 0:255]; pieces; "<end_of_turn>"]
+        tokens = [
+            "<unk>"
+            "<s>"
+            "</s>"
+            ["<0x$(uppercase(string(b; base=16, pad=2)))>" for b in 0:255]
+            pieces
+            "<end_of_turn>"
+        ]
         scores = Float32[zeros(259); -(1:10); -1.0f9; 0]
         types = [2; 3; 3; fill(6, 256); fill(1, 11); 3]
         path = joinpath(dir, "spm.gguf")
-        _write_gguf(path; metadata=[
-            "tokenizer.ggml.model" => (8, "llama"), "tokenizer.ggml.tokens" => (9, (8, tokens)),
-            "tokenizer.ggml.scores" => (9, (6, scores)), "tokenizer.ggml.token_type" => (9, (5, types)),
-            "tokenizer.ggml.bos_token_id" => (4, 1), "tokenizer.ggml.eos_token_id" => (4, 2),
-            "tokenizer.ggml.unknown_token_id" => (4, 0),
-        ], tensors=Dict{String,Tuple{Int,Vector{Int},Vector{UInt8}}}())
+        _write_gguf(
+            path;
+            metadata=[
+                "tokenizer.ggml.model" => (8, "llama"),
+                "tokenizer.ggml.tokens" => (9, (8, tokens)),
+                "tokenizer.ggml.scores" => (9, (6, scores)),
+                "tokenizer.ggml.token_type" => (9, (5, types)),
+                "tokenizer.ggml.bos_token_id" => (4, 1),
+                "tokenizer.ggml.eos_token_id" => (4, 2),
+                "tokenizer.ggml.unknown_token_id" => (4, 0),
+            ],
+            tensors=Dict{String,Tuple{Int,Vector{Int},Vector{UInt8}}}(),
+        )
         tk = load_tokenizer(path)
         id(t) = findfirst(==(t), tokens) - 1
         @test encode(tk, "hello  hello") == [1, id("▁hello"), id("▁"), id("▁hello")]
         @test encode(tk, "hé") == [1, id("▁h"), id("<0xC3>"), id("<0xA9>")]
         @test decode(tk, encode(tk, "hello  hello")) == "<s> hello  hello"
-        @test decode(tk, encode(tk, "hello  hello"); skip_special_tokens=true) == "hello  hello"
+        @test decode(tk, encode(tk, "hello  hello"); skip_special_tokens=true) ==
+            "hello  hello"
         @test decode(tk, encode(tk, "hé"); skip_special_tokens=true) == "hé"
         @test load_generation_config(path).eos_token_id == [2, id("<end_of_turn>")]
         @test_throws ArgumentError load_chat_template(path)
@@ -495,25 +668,49 @@ end
     # llama.cpp stores Llama 3's frequency scaling as one divisor per frequency. A
     # file carrying them has to behave as the model built with the scaling config.
     raw = Dict{Symbol,Any}(
-        :vocab_size => 64, :hidden_size => 32, :intermediate_size => 48,
-        :num_hidden_layers => 2, :num_attention_heads => 4, :num_key_value_heads => 2,
-        :head_dim => 8, :max_position_embeddings => 64, :rope_theta => 10_000.0,
-        :rms_norm_eps => 1.0e-6, :tie_word_embeddings => false,
+        :vocab_size => 64,
+        :hidden_size => 32,
+        :intermediate_size => 48,
+        :num_hidden_layers => 2,
+        :num_attention_heads => 4,
+        :num_key_value_heads => 2,
+        :head_dim => 8,
+        :max_position_embeddings => 64,
+        :rope_theta => 10_000.0,
+        :rms_norm_eps => 1.0e-6,
+        :tie_word_embeddings => false,
     )
     cfg = config_from_json(LlamaConfig, raw)
-    scaled = LlamaConfig(; (f => getfield(cfg, f) for f in fieldnames(LlamaConfig) if f != :rope_scaling)...,
-        rope_scaling=LlamaRopeScaling(; factor=8.0, low_freq_factor=1.0, high_freq_factor=4.0,
-            original_max_position_embeddings=16))
+    scaled = LlamaConfig(;
+        (f => getfield(cfg, f) for f in fieldnames(LlamaConfig) if f != :rope_scaling)...,
+        rope_scaling=LlamaRopeScaling(;
+            factor=8.0,
+            low_freq_factor=1.0,
+            high_freq_factor=4.0,
+            original_max_position_embeddings=16,
+        ),
+    )
     lm = LlamaForCausalLM(scaled)
     factors = RoPE(8; base=10_000.0).inv_freq ./ lm.model.layers[1].self_attn.rope.inv_freq
     @test any(>(1), factors)
     ids = reshape([1, 5, 9, 2, 40, 7, 3, 11], :, 1)
     mktempdir() do dir
-        with = _write_model_gguf(joinpath(dir, "scaled.gguf"), lm, cfg, llama_state_dict_map(cfg), "llama";
-            extra_tensors=Dict("rope_freqs.weight" => (0, [4], collect(reinterpret(UInt8, Float32.(factors))))))
+        with = _write_model_gguf(
+            joinpath(dir, "scaled.gguf"),
+            lm,
+            cfg,
+            llama_state_dict_map(cfg),
+            "llama";
+            extra_tensors=Dict(
+                "rope_freqs.weight" =>
+                    (0, [4], collect(reinterpret(UInt8, Float32.(factors)))),
+            ),
+        )
         @test load_gguf_model(with)(ids) ≈ lm(ids) rtol = 1.0e-5
         @test load_gguf_model(with; packed=false)(ids) ≈ lm(ids) rtol = 1.0e-5
-        without = _write_model_gguf(joinpath(dir, "plain.gguf"), lm, cfg, llama_state_dict_map(cfg), "llama")
+        without = _write_model_gguf(
+            joinpath(dir, "plain.gguf"), lm, cfg, llama_state_dict_map(cfg), "llama"
+        )
         @test !isapprox(load_gguf_model(without)(ids), lm(ids); rtol=1.0e-3)
     end
 end

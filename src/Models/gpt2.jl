@@ -42,8 +42,11 @@ struct GPT2Model{TE,PE,L,N}
 end
 
 function (m::GPT2Model)(
-    input_ids::AbstractMatrix{<:Integer}; caches=nothing, step=nothing,
-    position_ids=nothing, padding_mask=nothing,
+    input_ids::AbstractMatrix{<:Integer};
+    caches=nothing,
+    step=nothing,
+    position_ids=nothing,
+    padding_mask=nothing,
 )
     # `input_ids` is (seq, batch) — matches TokenEmbedding's convention.
     seq_len = size(input_ids, 1)
@@ -76,7 +79,10 @@ function (m::GPT2Model)(
     for i in eachindex(m.layers)
         cache_i = isnothing(caches) ? nothing : caches[i]
         h = m.layers[i](
-            h; cache=cache_i, step=step, position_ids=position_ids,
+            h;
+            cache=cache_i,
+            step=step,
+            position_ids=position_ids,
             padding_mask=padding_mask,
         )
     end
@@ -157,8 +163,9 @@ function build_caches(
     head_dim = cfg.hidden_size ÷ cfg.num_attention_heads
     proto = _cache_prototype(lm)
     return [
-        KVCache(proto, head_dim, cfg.num_attention_heads, max_seq, batch_size; eltype=eltype)
-        for _ in 1:(cfg.num_hidden_layers)
+        KVCache(
+            proto, head_dim, cfg.num_attention_heads, max_seq, batch_size; eltype=eltype
+        ) for _ in 1:(cfg.num_hidden_layers)
     ]
 end
 

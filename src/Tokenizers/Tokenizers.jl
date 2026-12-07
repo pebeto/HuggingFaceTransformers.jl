@@ -45,8 +45,9 @@ struct AddedToken
 end
 
 # Most added tokens strip nothing; RoBERTa's `<mask>` is the common exception.
-AddedToken(id::Integer, content::AbstractString, special::Bool) =
-    AddedToken(Int(id), String(content), special, false, false)
+function AddedToken(id::Integer, content::AbstractString, special::Bool)
+    return AddedToken(Int(id), String(content), special, false, false)
+end
 
 """
     PostProcessor
@@ -68,8 +69,7 @@ end
 
 PostProcessor() = PostProcessor(Int[], Int[])
 
-_adds_special_tokens(p::PostProcessor) =
-    !isempty(p.prefix_ids) || !isempty(p.suffix_ids)
+_adds_special_tokens(p::PostProcessor) = !isempty(p.prefix_ids) || !isempty(p.suffix_ids)
 
 # `TemplateProcessing` names its specials indirectly: `single` lists entries and
 # `special_tokens` maps each name to the ids it expands to.
@@ -81,8 +81,9 @@ function _template_ids(entries, specials)
             seen_sequence = true
         elseif haskey(obj, :SpecialToken)
             name = String(obj[:SpecialToken][:id])
-            haskey(specials, Symbol(name)) ||
-                throw(ArgumentError("post_processor references unknown special token `$(name)`"))
+            haskey(specials, Symbol(name)) || throw(
+                ArgumentError("post_processor references unknown special token `$(name)`"),
+            )
             ids = Int[Int(i) for i in specials[Symbol(name)][:ids]]
             append!(seen_sequence ? suffix : prefix, ids)
         else
@@ -147,9 +148,17 @@ end
 
 # Checkpoints predating the post-processor field, and the vocab.txt path, add
 # nothing around the sequence.
-function Tokenizer(model, normalizer, pre_tokenizer, decoder, added, added_lookup, id_lookup)
+function Tokenizer(
+    model, normalizer, pre_tokenizer, decoder, added, added_lookup, id_lookup
+)
     return Tokenizer(
-        model, normalizer, pre_tokenizer, decoder, added, added_lookup, id_lookup,
+        model,
+        normalizer,
+        pre_tokenizer,
+        decoder,
+        added,
+        added_lookup,
+        id_lookup,
         PostProcessor(),
     )
 end
@@ -203,7 +212,9 @@ function _parse_model(m::JSON3.Object)
         unk_raw = get(m, :unk_token, nothing)
         unk = unk_raw isa AbstractString ? String(unk_raw) : nothing
         return BPEModel(
-            vocab, merges, unk;
+            vocab,
+            merges,
+            unk;
             byte_fallback=_json_bool(m, :byte_fallback, false),
             ignore_merges=_json_bool(m, :ignore_merges, false),
         )
@@ -274,17 +285,23 @@ function _parse_normalizer(n::Union{Nothing,JSON3.Object})
         # word-boundary convention this way (prepend `▁`, then space -> `▁`), so
         # picking one child and dropping the rest silently mis-segments everything.
         children = n[:normalizers]::JSON3.Array
-        return SequenceNormalizer(Normalizer[_parse_normalizer(c::JSON3.Object) for c in children])
+        return SequenceNormalizer(
+            Normalizer[_parse_normalizer(c::JSON3.Object) for c in children]
+        )
     elseif typ == "Prepend"
         return PrependNormalizer(String(n[:prepend]::AbstractString))
     elseif typ == "Replace"
-        return ReplaceNormalizer(_parse_pattern(n[:pattern]), String(n[:content]::AbstractString))
+        return ReplaceNormalizer(
+            _parse_pattern(n[:pattern]), String(n[:content]::AbstractString)
+        )
     elseif typ in ("NFC", "NFD", "NFKC", "NFKD")
         return UnicodeNormalizer(Symbol(typ))  # Unicode.normalize wants :NFC, not :nfc
     elseif typ == "Lowercase"
         return LowercaseNormalizer()
     elseif typ == "Strip"
-        return StripNormalizer(_json_bool(n, :strip_left, true), _json_bool(n, :strip_right, true))
+        return StripNormalizer(
+            _json_bool(n, :strip_left, true), _json_bool(n, :strip_right, true)
+        )
     elseif typ == "StripAccents"
         return StripAccentsNormalizer()
     elseif typ == "Nmt"
@@ -333,8 +350,9 @@ function _parse_pre_tokenizer(p::JSON3.Object)
         pattern = _parse_pattern(p[:pattern])
         regex = pattern isa Regex ? pattern : _literal_regex(pattern)
         behavior = get(_SPLIT_BEHAVIORS, String(p[:behavior]::AbstractString), nothing)
-        isnothing(behavior) &&
-            throw(ArgumentError("Split pretokenizer with unsupported behavior: $(p[:behavior])"))
+        isnothing(behavior) && throw(
+            ArgumentError("Split pretokenizer with unsupported behavior: $(p[:behavior])"),
+        )
         return SplitPreTokenizer(regex, behavior, _json_bool(p, :invert, false))
     elseif typ == "WhitespaceSplit"
         return WhitespaceSplitPreTokenizer()
@@ -402,8 +420,11 @@ function _parse_decoder(d::JSON3.Object)
     elseif typ == "Metaspace"
         replacement = String(get(d, :replacement, "▁")::AbstractString)
         scheme = get(d, :prepend_scheme, nothing)
-        strip_first = scheme isa AbstractString ? scheme != "never" :
+        strip_first = if scheme isa AbstractString
+            scheme != "never"
+        else
             _json_bool(d, :add_prefix_space, true)
+        end
         return MetaspaceDecoder(replacement, strip_first)
     elseif typ == "WordPiece"
         return WordPieceDecoder(
@@ -478,7 +499,9 @@ function load_tokenizer(path::AbstractString)
 end
 
 # Register the added tokens with the model, which may not list them in its vocab.
-function _assemble_tokenizer(model, norm, pre, dec, added::Vector{AddedToken}, post::PostProcessor)
+function _assemble_tokenizer(
+    model, norm, pre, dec, added::Vector{AddedToken}, post::PostProcessor
+)
     added_lookup = Dict{String,Int}()
     id_lookup = Dict{Int,String}()
     for at in added
@@ -569,8 +592,9 @@ function _apply_post(tk::Tokenizer, ids::Vector{Int})
     return vcat(post.prefix_ids, ids, post.suffix_ids)
 end
 
-_n_special(tk::Tokenizer) =
-    length(tk.post_processor.prefix_ids) + length(tk.post_processor.suffix_ids)
+function _n_special(tk::Tokenizer)
+    return length(tk.post_processor.prefix_ids) + length(tk.post_processor.suffix_ids)
+end
 
 # Checkpoints spell their padding token a few different ways, and decoder-only
 # models usually declare none at all.
@@ -625,9 +649,9 @@ function encode_batch(
         throw(ArgumentError("padding must be :longest or :max_length, got :$(padding)"))
     pad_side in (:right, :left) ||
         throw(ArgumentError("pad_side must be :right or :left, got :$(pad_side)"))
-    (padding === :max_length || truncation) && isnothing(max_length) && throw(
-        ArgumentError("padding=:max_length and truncation=true both need max_length"),
-    )
+    (padding === :max_length || truncation) &&
+        isnothing(max_length) &&
+        throw(ArgumentError("padding=:max_length and truncation=true both need max_length"))
 
     rows = Vector{Vector{Int}}(undef, length(texts))
     for (i, text) in enumerate(texts)

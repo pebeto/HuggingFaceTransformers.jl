@@ -58,7 +58,10 @@ struct GemmaDecoderLayer{A,N1,N2,N3,N4,M}
 end
 
 function (layer::GemmaDecoderLayer)(
-    x::AbstractArray; cache=nothing, step=nothing, position_ids=nothing,
+    x::AbstractArray;
+    cache=nothing,
+    step=nothing,
+    position_ids=nothing,
     padding_mask=nothing,
 )
     h = layer.input_layernorm(x)
@@ -90,8 +93,11 @@ struct GemmaModel{E,L,N}
 end
 
 function (m::GemmaModel)(
-    input_ids::AbstractMatrix{<:Integer}; caches=nothing, step=nothing,
-    position_ids=nothing, padding_mask=nothing,
+    input_ids::AbstractMatrix{<:Integer};
+    caches=nothing,
+    step=nothing,
+    position_ids=nothing,
+    padding_mask=nothing,
 )
     h = m.embed_tokens(input_ids)
     # Gemma scales token embeddings by sqrt(hidden_size). This is the only
@@ -101,7 +107,10 @@ function (m::GemmaModel)(
     for i in eachindex(m.layers)
         cache_i = isnothing(caches) ? nothing : caches[i]
         h = m.layers[i](
-            h; cache=cache_i, step=step, position_ids=position_ids,
+            h;
+            cache=cache_i,
+            step=step,
+            position_ids=position_ids,
             padding_mask=padding_mask,
         )
     end
@@ -199,8 +208,9 @@ function build_caches(
     cfg = lm.config
     proto = _cache_prototype(lm)
     return [
-        KVCache(proto, cfg.head_dim, cfg.num_key_value_heads, max_seq, batch_size; eltype=eltype)
-        for _ in 1:(cfg.num_hidden_layers)
+        KVCache(
+            proto, cfg.head_dim, cfg.num_key_value_heads, max_seq, batch_size; eltype=eltype
+        ) for _ in 1:(cfg.num_hidden_layers)
     ]
 end
 

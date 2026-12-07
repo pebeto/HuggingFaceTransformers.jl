@@ -45,8 +45,11 @@ struct ImageProcessor
     image_mean::Union{Nothing,Vector{Float64}}
     image_std::Union{Nothing,Vector{Float64}}
 
-    function ImageProcessor(size, shortest_edge, resample, crop_size, rescale_factor, mean, std)
-        isnothing(size) || isnothing(shortest_edge) ||
+    function ImageProcessor(
+        size, shortest_edge, resample, crop_size, rescale_factor, mean, std
+    )
+        isnothing(size) ||
+            isnothing(shortest_edge) ||
             throw(ArgumentError("set either size or shortest_edge, not both"))
         resample in (:bilinear, :bicubic) ||
             throw(ArgumentError("resample must be :bilinear or :bicubic, got :$(resample)"))
@@ -58,7 +61,8 @@ struct ImageProcessor
             all(!iszero, std) || throw(ArgumentError("image_std must be nonzero"))
         end
         for dims in (size, crop_size, shortest_edge)
-            isnothing(dims) || all(>(0), dims) ||
+            isnothing(dims) ||
+                all(>(0), dims) ||
                 throw(ArgumentError("image sizes must be positive, got $(dims)"))
         end
         return new(size, shortest_edge, resample, crop_size, rescale_factor, mean, std)
@@ -133,11 +137,15 @@ function _fixed_point_weights(weights::Vector{Vector{Float64}})
         precision += 1
     end
     scale = Float64(1 << precision)
-    fixed = [[trunc(Int, v < 0 ? v * scale - 0.5 : v * scale + 0.5) for v in w] for w in weights]
+    fixed = [
+        [trunc(Int, v < 0 ? v * scale - 0.5 : v * scale + 0.5) for v in w] for w in weights
+    ]
     return fixed, precision
 end
 
-_shift(I::CartesianIndex, dim::Int, k::Int) = CartesianIndex(Base.setindex(Tuple(I), k, dim))
+function _shift(I::CartesianIndex, dim::Int, k::Int)
+    return CartesianIndex(Base.setindex(Tuple(I), k, dim))
+end
 
 # One separable pass along `dim` of a (channels, height, width) image.
 function _resample_dim(img::AbstractArray{UInt8,3}, dim::Int, n_out::Int, resample::Symbol)
@@ -156,7 +164,9 @@ function _resample_dim(img::AbstractArray{UInt8,3}, dim::Int, n_out::Int, resamp
     return out
 end
 
-function _resample_dim(img::AbstractArray{Float32,3}, dim::Int, n_out::Int, resample::Symbol)
+function _resample_dim(
+    img::AbstractArray{Float32,3}, dim::Int, n_out::Int, resample::Symbol
+)
     starts, weights = _resample_weights(Float32, size(img, dim), n_out, resample)
     out = Array{Float32,3}(undef, Base.setindex(size(img), n_out, dim))
     for I in CartesianIndices(out)
@@ -225,7 +235,8 @@ end
 
 function (proc::ImageProcessor)(image::AbstractArray{<:Real,3})
     img = image isa AbstractArray{UInt8} ? image : Float32.(image)
-    if img isa AbstractArray{Float32} && !isnothing(proc.rescale_factor) &&
+    if img isa AbstractArray{Float32} &&
+        !isnothing(proc.rescale_factor) &&
         all(v -> 0 <= v <= 1, img)
         @warn "Float image already lies in [0, 1] but will be rescaled by " *
             "$(proc.rescale_factor); pass values in [0, 255] or a UInt8 array." maxlog = 1
@@ -247,7 +258,7 @@ function (proc::ImageProcessor)(images::AbstractVector)
     batch = [proc(img) for img in images]
     all(x -> size(x) == size(first(batch)), batch) || throw(
         ArgumentError(
-            "processed images differ in size; set size or crop_size to batch them",
+            "processed images differ in size; set size or crop_size to batch them"
         ),
     )
     return cat(batch...; dims=4)
@@ -257,20 +268,40 @@ end
 # omits. `square` is HF's `default_to_square`: how a bare integer `size` reads.
 const _IMAGE_PROCESSOR_DEFAULTS = Dict(
     "ViTImageProcessor" => (;
-        square=true, size=224, resample=2, center_crop=false, crop_size=nothing,
-        mean=_IMAGENET_STANDARD, std=_IMAGENET_STANDARD,
+        square=true,
+        size=224,
+        resample=2,
+        center_crop=false,
+        crop_size=nothing,
+        mean=_IMAGENET_STANDARD,
+        std=_IMAGENET_STANDARD,
     ),
     "SiglipImageProcessor" => (;
-        square=false, size=(224, 224), resample=3, center_crop=false, crop_size=nothing,
-        mean=_IMAGENET_STANDARD, std=_IMAGENET_STANDARD,
+        square=false,
+        size=(224, 224),
+        resample=3,
+        center_crop=false,
+        crop_size=nothing,
+        mean=_IMAGENET_STANDARD,
+        std=_IMAGENET_STANDARD,
     ),
     "BitImageProcessor" => (;
-        square=false, size=224, resample=3, center_crop=true, crop_size=(224, 224),
-        mean=_OPENAI_CLIP_MEAN, std=_OPENAI_CLIP_STD,
+        square=false,
+        size=224,
+        resample=3,
+        center_crop=true,
+        crop_size=(224, 224),
+        mean=_OPENAI_CLIP_MEAN,
+        std=_OPENAI_CLIP_STD,
     ),
     "CLIPImageProcessor" => (;
-        square=false, size=224, resample=3, center_crop=true, crop_size=(224, 224),
-        mean=_OPENAI_CLIP_MEAN, std=_OPENAI_CLIP_STD,
+        square=false,
+        size=224,
+        resample=3,
+        center_crop=true,
+        crop_size=(224, 224),
+        mean=_OPENAI_CLIP_MEAN,
+        std=_OPENAI_CLIP_STD,
     ),
 )
 
@@ -288,7 +319,8 @@ function _image_processor_class(raw, dir::AbstractString)
     kind = _hf(raw, :image_processor_type, nothing)
     if isnothing(kind)
         legacy = _hf(raw, :feature_extractor_type, nothing)
-        isnothing(legacy) || (kind = replace(legacy, "FeatureExtractor" => "ImageProcessor"))
+        isnothing(legacy) ||
+            (kind = replace(legacy, "FeatureExtractor" => "ImageProcessor"))
     end
     if isnothing(kind)
         config = joinpath(dir, "config.json")
@@ -322,7 +354,9 @@ function _parse_size(value, square::Bool)
     end
     height, width = _hf(value, :height, nothing), _hf(value, :width, nothing)
     shortest = _hf(value, :shortest_edge, nothing)
-    others = filter(k -> !(k in (:height, :width, :shortest_edge)) && !isnothing(value[k]), keys(value))
+    others = filter(
+        k -> !(k in (:height, :width, :shortest_edge)) && !isnothing(value[k]), keys(value)
+    )
     if !isnothing(height) && !isnothing(width) && isnothing(shortest) && isempty(others)
         return ((Int(height), Int(width)), nothing)
     elseif !isnothing(shortest) && isnothing(height) && isnothing(width) && isempty(others)
@@ -360,23 +394,34 @@ function load_image_processor(path::AbstractString)
     resample_id = _hf_int(raw, :resample, defaults.resample)
     resample = get(_PIL_RESAMPLE, resample_id, nothing)
     isnothing(resample) && throw(
-        ArgumentError("unsupported resample $(resample_id); only bilinear (2) and bicubic (3)"),
+        ArgumentError(
+            "unsupported resample $(resample_id); only bilinear (2) and bicubic (3)"
+        ),
     )
     crop_size = nothing
     if _hf_bool(raw, :do_center_crop, defaults.center_crop)
         crop = _hf(raw, :crop_size, defaults.crop_size)
-        isnothing(crop) && throw(ArgumentError("do_center_crop is set but crop_size is not"))
+        isnothing(crop) &&
+            throw(ArgumentError("do_center_crop is set but crop_size is not"))
         crop_size, _ = _parse_size(crop, true)
     end
-    rescale_factor =
-        _hf_bool(raw, :do_rescale, true) ? _hf_float(raw, :rescale_factor, 1 / 255) : nothing
+    rescale_factor = if _hf_bool(raw, :do_rescale, true)
+        _hf_float(raw, :rescale_factor, 1 / 255)
+    else
+        nothing
+    end
     mean, std = nothing, nothing
     if _hf_bool(raw, :do_normalize, true)
         mean = _channel_stats(_hf(raw, :image_mean, defaults.mean))
         std = _channel_stats(_hf(raw, :image_std, defaults.std))
     end
     return ImageProcessor(;
-        size, shortest_edge, resample, crop_size, rescale_factor,
-        image_mean=mean, image_std=std,
+        size,
+        shortest_edge,
+        resample,
+        crop_size,
+        rescale_factor,
+        image_mean=mean,
+        image_std=std,
     )
 end

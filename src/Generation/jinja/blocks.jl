@@ -68,14 +68,18 @@ function _split_blocks(source::AbstractString)
         else
             "#}"
         end
-        close_r = best_kind === :comment ? findnext(close_str, source, after_open) :
+        close_r = if best_kind === :comment
+            findnext(close_str, source, after_open)
+        else
             _find_tag_close(source, close_str, after_open)
+        end
         isnothing(close_r) &&
             throw(ArgumentError("unclosed template tag starting at byte $(best_pos)"))
 
         content_end = prevind(source, first(close_r))
         right = :none
-        if content_end >= after_open && (source[content_end] == '-' || source[content_end] == '+')
+        if content_end >= after_open &&
+            (source[content_end] == '-' || source[content_end] == '+')
             right = source[content_end] == '-' ? :minus : :plus
             content_end = prevind(source, content_end)
         end

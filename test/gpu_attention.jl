@@ -51,14 +51,7 @@ end
         q, k_t, v = _qkv(sq, skv, 8, 1; seed=0x13)
         drop = Bool[(j - 1) > (i - 1) || (i - 1) - (j - 1) >= w for i in 1:sq, j in 1:skv]
         cpu = sdpa(q, k_t, v; scale=scale, softcap=30.0f0, drop=drop)
-        gpu = sdpa(
-            dev(q),
-            dev(k_t),
-            dev(v);
-            scale=scale,
-            softcap=30.0f0,
-            drop=drop,
-        )
+        gpu = sdpa(dev(q), dev(k_t), dev(v); scale=scale, softcap=30.0f0, drop=drop)
         @test !any(isnan, Array(gpu))
         @test dev_approx(gpu, cpu)
     end

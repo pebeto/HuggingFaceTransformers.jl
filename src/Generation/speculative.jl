@@ -203,7 +203,7 @@ function _verify(
 end
 
 function _probs(logits::AbstractVector, temperature::Real)
-    _softmax(temperature == 1 ? logits : logits ./ Float32(temperature))
+    return _softmax(temperature == 1 ? logits : logits ./ Float32(temperature))
 end
 
 function _sample_from_probs(rng::AbstractRNG, probs::AbstractVector)

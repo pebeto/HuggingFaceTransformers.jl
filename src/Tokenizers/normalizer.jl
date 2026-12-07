@@ -55,14 +55,18 @@ end
     end
 
 const _OTHER_CATEGORIES = (
-    Base.Unicode.UTF8PROC_CATEGORY_CC, Base.Unicode.UTF8PROC_CATEGORY_CF,
-    Base.Unicode.UTF8PROC_CATEGORY_CN, Base.Unicode.UTF8PROC_CATEGORY_CO,
+    Base.Unicode.UTF8PROC_CATEGORY_CC,
+    Base.Unicode.UTF8PROC_CATEGORY_CF,
+    Base.Unicode.UTF8PROC_CATEGORY_CN,
+    Base.Unicode.UTF8PROC_CATEGORY_CO,
     Base.Unicode.UTF8PROC_CATEGORY_CS,
 )
 
 # HF's `is_control`: Unicode's "Other" categories, except the three whitespace controls.
-_bert_drops(c::Char) = c in ('\0', '\ufffd') ||
-    !(c in ('\t', '\n', '\r')) && Base.Unicode.category_code(c) in _OTHER_CATEGORIES
+function _bert_drops(c::Char)
+    return c in ('\0', '\ufffd') ||
+           !(c in ('\t', '\n', '\r')) && Base.Unicode.category_code(c) in _OTHER_CATEGORIES
+end
 
 function apply_norm(n::BertNormalizer, s::AbstractString)
     str = String(s)
@@ -107,7 +111,9 @@ struct PrependNormalizer <: Normalizer
     prepend::String
 end
 
-apply_norm(n::PrependNormalizer, s::AbstractString) = isempty(s) ? "" : n.prepend * String(s)
+function apply_norm(n::PrependNormalizer, s::AbstractString)
+    return isempty(s) ? "" : n.prepend * String(s)
+end
 
 """
     ReplaceNormalizer
@@ -121,8 +127,9 @@ struct ReplaceNormalizer <: Normalizer
     content::String
 end
 
-apply_norm(n::ReplaceNormalizer, s::AbstractString) =
-    replace(String(s), n.pattern => n.content)
+function apply_norm(n::ReplaceNormalizer, s::AbstractString)
+    return replace(String(s), n.pattern => n.content)
+end
 
 """
     SequenceNormalizer
@@ -151,8 +158,7 @@ struct UnicodeNormalizer <: Normalizer
     form::Symbol
 end
 
-apply_norm(n::UnicodeNormalizer, s::AbstractString) =
-    Unicode.normalize(String(s), n.form)
+apply_norm(n::UnicodeNormalizer, s::AbstractString) = Unicode.normalize(String(s), n.form)
 
 """
     LowercaseNormalizer
@@ -182,24 +188,36 @@ end
 struct StripAccentsNormalizer <: Normalizer end
 
 const _MARK_CATEGORIES = (
-    Base.Unicode.UTF8PROC_CATEGORY_MN, Base.Unicode.UTF8PROC_CATEGORY_MC,
+    Base.Unicode.UTF8PROC_CATEGORY_MN,
+    Base.Unicode.UTF8PROC_CATEGORY_MC,
     Base.Unicode.UTF8PROC_CATEGORY_ME,
 )
 
-apply_norm(::StripAccentsNormalizer, s::AbstractString) =
-    filter(c -> !(Base.Unicode.category_code(c) in _MARK_CATEGORIES), String(s))
+function apply_norm(::StripAccentsNormalizer, s::AbstractString)
+    return filter(c -> !(Base.Unicode.category_code(c) in _MARK_CATEGORIES), String(s))
+end
 
 # HF's `Nmt`, SentencePiece's NMT cleanup: control characters are dropped and
 # a few space-like code points become a plain space.
 struct NmtNormalizer <: Normalizer end
 
-_nmt_drops(c::Char) = (cp = UInt32(c); 0x01 <= cp <= 0x08 || cp == 0x0B ||
-    0x0E <= cp <= 0x1F || cp in (0x7F, 0x8F, 0x9F))
-_nmt_space(c::Char) = (cp = UInt32(c); cp in (0x09, 0x0A, 0x0C, 0x0D, 0x1680, 0x2028, 0x2029,
-    0x2581, 0xFEFF, 0xFFFD) || 0x200B <= cp <= 0x200F)
+function _nmt_drops(c::Char)
+    return (
+        cp = UInt32(c);
+        0x01 <= cp <= 0x08 || cp == 0x0B || 0x0E <= cp <= 0x1F || cp in (0x7F, 0x8F, 0x9F)
+    )
+end
+function _nmt_space(c::Char)
+    return (
+        cp = UInt32(c);
+        cp in (0x09, 0x0A, 0x0C, 0x0D, 0x1680, 0x2028, 0x2029, 0x2581, 0xFEFF, 0xFFFD) ||
+            0x200B <= cp <= 0x200F
+    )
+end
 
-apply_norm(::NmtNormalizer, s::AbstractString) =
-    map(c -> _nmt_space(c) ? ' ' : c, filter(!_nmt_drops, String(s)))
+function apply_norm(::NmtNormalizer, s::AbstractString)
+    return map(c -> _nmt_space(c) ? ' ' : c, filter(!_nmt_drops, String(s)))
+end
 
 """
     PrecompiledNormalizer(charsmap::Vector{UInt8})
@@ -237,7 +255,9 @@ function _precompiled_lookup(n::PrecompiledNormalizer, key::AbstractString)
         pos ⊻= _da_offset(unit)
         if _da_has_leaf(unit)
             start = _da_value(n.trie[pos + 1]) + 1
-            stop = something(findnext(==(0x00), n.normalized, start), length(n.normalized) + 1)
+            stop = something(
+                findnext(==(0x00), n.normalized, start), length(n.normalized) + 1
+            )
             return String(n.normalized[start:(stop - 1)])
         end
     end

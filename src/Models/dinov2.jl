@@ -51,8 +51,12 @@ function (e::Dinov2Embeddings)(pixel_values::AbstractArray{<:Real,4})
 
     if e.num_register_tokens > 0
         reg = repeat(
-            reshape(e.register_tokens, size(e.register_tokens, 1), e.num_register_tokens, 1),
-            1, 1, n,
+            reshape(
+                e.register_tokens, size(e.register_tokens, 1), e.num_register_tokens, 1
+            ),
+            1,
+            1,
+            n,
         )
         h = cat(h[:, 1:1, :], reg, h[:, 2:end, :]; dims=2)   # [cls, regs, patches]
     end
@@ -115,9 +119,8 @@ Materialize a fresh DINOv2 backbone. Attention is bidirectional MHA (no rotary);
 the MLP is exact GELU; each residual branch carries a LayerScale vector.
 """
 function Dinov2Model(cfg::Dinov2Config)
-    cfg.use_swiglu_ffn && throw(
-        ArgumentError("DINOv2 SwiGLU FFN (giant variant) is not supported yet"),
-    )
+    cfg.use_swiglu_ffn &&
+        throw(ArgumentError("DINOv2 SwiGLU FFN (giant variant) is not supported yet"))
     eps = Float32(cfg.layer_norm_eps)
     head_dim = cfg.hidden_size ÷ cfg.num_attention_heads
     num_positions = _dinov2_num_patches(cfg) + 1
@@ -178,14 +181,30 @@ function dinov2_state_dict_map(cfg::Dinov2Config)
         pre = pfx("encoder.layer.$(i)")
         out["$(pre).norm1.weight"] = ((lp..., :norm1, :weight), :as_is)
         out["$(pre).norm1.bias"] = ((lp..., :norm1, :bias), :as_is)
-        out["$(pre).attention.attention.query.weight"] = ((lp..., :self_attn, :wq, :weight), :as_is)
-        out["$(pre).attention.attention.query.bias"] = ((lp..., :self_attn, :wq, :bias), :as_is)
-        out["$(pre).attention.attention.key.weight"] = ((lp..., :self_attn, :wk, :weight), :as_is)
-        out["$(pre).attention.attention.key.bias"] = ((lp..., :self_attn, :wk, :bias), :as_is)
-        out["$(pre).attention.attention.value.weight"] = ((lp..., :self_attn, :wv, :weight), :as_is)
-        out["$(pre).attention.attention.value.bias"] = ((lp..., :self_attn, :wv, :bias), :as_is)
-        out["$(pre).attention.output.dense.weight"] = ((lp..., :self_attn, :wo, :weight), :as_is)
-        out["$(pre).attention.output.dense.bias"] = ((lp..., :self_attn, :wo, :bias), :as_is)
+        out["$(pre).attention.attention.query.weight"] = (
+            (lp..., :self_attn, :wq, :weight), :as_is
+        )
+        out["$(pre).attention.attention.query.bias"] = (
+            (lp..., :self_attn, :wq, :bias), :as_is
+        )
+        out["$(pre).attention.attention.key.weight"] = (
+            (lp..., :self_attn, :wk, :weight), :as_is
+        )
+        out["$(pre).attention.attention.key.bias"] = (
+            (lp..., :self_attn, :wk, :bias), :as_is
+        )
+        out["$(pre).attention.attention.value.weight"] = (
+            (lp..., :self_attn, :wv, :weight), :as_is
+        )
+        out["$(pre).attention.attention.value.bias"] = (
+            (lp..., :self_attn, :wv, :bias), :as_is
+        )
+        out["$(pre).attention.output.dense.weight"] = (
+            (lp..., :self_attn, :wo, :weight), :as_is
+        )
+        out["$(pre).attention.output.dense.bias"] = (
+            (lp..., :self_attn, :wo, :bias), :as_is
+        )
         out["$(pre).layer_scale1.lambda1"] = ((lp..., :ls1), :as_is)
         out["$(pre).norm2.weight"] = ((lp..., :norm2, :weight), :as_is)
         out["$(pre).norm2.bias"] = ((lp..., :norm2, :bias), :as_is)
@@ -217,7 +236,10 @@ function load_state_dict!(m::Dinov2Model, weights::AbstractDict{String,<:Abstrac
     emb = m.embeddings
 
     conv = weights[pfx("embeddings.patch_embeddings.projection.weight")]  # (hidden, C, P, P)
-    copyto!(emb.patch_embeddings.projection.weight, reshape(Array(conv), m.config.hidden_size, :))
+    copyto!(
+        emb.patch_embeddings.projection.weight,
+        reshape(Array(conv), m.config.hidden_size, :),
+    )
     copyto!(emb.cls_token, vec(weights[pfx("embeddings.cls_token")]))     # (1,1,H) → (H,)
     pos = weights[pfx("embeddings.position_embeddings")]                   # (1, S, H)
     copyto!(emb.position_embeddings, permutedims(dropdims(pos; dims=1), (2, 1)))

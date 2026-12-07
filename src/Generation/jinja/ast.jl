@@ -44,8 +44,9 @@ struct FilterExpr <: TmplExpr
     args::Vector{TmplExpr}
     kwargs::Vector{Pair{String,TmplExpr}}
 end
-FilterExpr(target::TmplExpr, name::AbstractString) =
-    FilterExpr(target, String(name), TmplExpr[], Pair{String,TmplExpr}[])
+function FilterExpr(target::TmplExpr, name::AbstractString)
+    return FilterExpr(target, String(name), TmplExpr[], Pair{String,TmplExpr}[])
+end
 # `a if cond else b`; a missing `else` yields undefined, as in Jinja.
 struct ConditionalExpr <: TmplExpr
     cond::TmplExpr

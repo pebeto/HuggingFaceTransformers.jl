@@ -72,16 +72,26 @@ end
 function _qwen3_5_mixer(cfg::Qwen3_5Config, rope, kind::Symbol)
     if kind === :full_attention
         return GQA(
-            cfg.hidden_size, cfg.num_attention_heads, cfg.num_key_value_heads, cfg.head_dim, rope;
-            qkv_bias=cfg.attention_bias, wo_bias=cfg.attention_bias,
-            qk_norm_eps=cfg.rms_norm_eps, qk_norm_zero_centered=true,
+            cfg.hidden_size,
+            cfg.num_attention_heads,
+            cfg.num_key_value_heads,
+            cfg.head_dim,
+            rope;
+            qkv_bias=cfg.attention_bias,
+            wo_bias=cfg.attention_bias,
+            qk_norm_eps=cfg.rms_norm_eps,
+            qk_norm_zero_centered=true,
             output_gate=cfg.attn_output_gate,
         )
     elseif kind === :linear_attention
         return GatedDeltaNet(
-            cfg.hidden_size, cfg.linear_num_key_heads, cfg.linear_num_value_heads,
-            cfg.linear_key_head_dim, cfg.linear_value_head_dim;
-            conv_kernel=cfg.linear_conv_kernel_dim, eps=cfg.rms_norm_eps,
+            cfg.hidden_size,
+            cfg.linear_num_key_heads,
+            cfg.linear_num_value_heads,
+            cfg.linear_key_head_dim,
+            cfg.linear_value_head_dim;
+            conv_kernel=cfg.linear_conv_kernel_dim,
+            eps=cfg.rms_norm_eps,
         )
     end
     throw(ArgumentError("unsupported Qwen3.5 layer type `$(kind)`"))
@@ -94,7 +104,8 @@ function Qwen3_5ForCausalLM(cfg::Qwen3_5Config)
         ),
     )
     rope = RoPE(
-        cfg.head_dim; base=cfg.rope_theta,
+        cfg.head_dim;
+        base=cfg.rope_theta,
         rotary_dim=round(Int, cfg.head_dim * cfg.partial_rotary_factor),
     )
     eps = Float32(cfg.rms_norm_eps)
@@ -107,7 +118,9 @@ function Qwen3_5ForCausalLM(cfg::Qwen3_5Config)
         ) for kind in cfg.layer_types
     ]
     model = DecoderModel(
-        TokenEmbedding(cfg.vocab_size, cfg.hidden_size), layers, GemmaRMSNorm(cfg.hidden_size, eps)
+        TokenEmbedding(cfg.vocab_size, cfg.hidden_size),
+        layers,
+        GemmaRMSNorm(cfg.hidden_size, eps),
     )
     return Qwen3_5ForCausalLM(cfg, model, Linear(cfg.hidden_size, cfg.vocab_size))
 end
@@ -123,13 +136,16 @@ Linear layers stored as NVFP4 or FP8 (compressed-tensors checkpoints such as
 [`BF16Matrix`](@ref); everything else is copied to `Float32`. Weights are decoded
 exactly while multiplying, and activations stay in `Float32`.
 """
-function Qwen3_5ForCausalLM(cfg::Qwen3_5Config, weights::AbstractDict{String,<:AbstractArray})
+function Qwen3_5ForCausalLM(
+    cfg::Qwen3_5Config, weights::AbstractDict{String,<:AbstractArray}
+)
     P = cfg.hf_prefix
     eps = Float32(cfg.rms_norm_eps)
     vector(key) = vec(_dense32(weights[key]))
     norm(key) = GemmaRMSNorm(vector(key), eps)
     rope = RoPE(
-        cfg.head_dim; base=cfg.rope_theta,
+        cfg.head_dim;
+        base=cfg.rope_theta,
         rotary_dim=round(Int, cfg.head_dim * cfg.partial_rotary_factor),
     )
     layers = map(enumerate(cfg.layer_types)) do (i, kind)
@@ -143,9 +159,12 @@ function Qwen3_5ForCausalLM(cfg::Qwen3_5Config, weights::AbstractDict{String,<:A
                 _checkpoint_linear(weights, "$(a).v_proj"; bias),
                 _checkpoint_linear(weights, "$(a).o_proj"; bias),
                 rope;
-                num_heads_q=cfg.num_attention_heads, num_heads_k=cfg.num_key_value_heads,
-                head_dim=cfg.head_dim, q_norm=norm("$(a).q_norm.weight"),
-                k_norm=norm("$(a).k_norm.weight"), output_gate=cfg.attn_output_gate,
+                num_heads_q=cfg.num_attention_heads,
+                num_heads_k=cfg.num_key_value_heads,
+                head_dim=cfg.head_dim,
+                q_norm=norm("$(a).q_norm.weight"),
+                k_norm=norm("$(a).k_norm.weight"),
+                output_gate=cfg.attn_output_gate,
             )
         elseif kind === :linear_attention
             d = "$(prefix).linear_attn"
@@ -156,9 +175,14 @@ function Qwen3_5ForCausalLM(cfg::Qwen3_5Config, weights::AbstractDict{String,<:A
                 _checkpoint_linear(weights, "$(d).in_proj_a"),
                 _checkpoint_linear(weights, "$(d).out_proj"),
                 _dense32(weights["$(d).conv1d.weight"]),
-                vector("$(d).dt_bias"), vector("$(d).A_log"), vector("$(d).norm.weight"),
-                cfg.linear_num_key_heads, cfg.linear_num_value_heads,
-                cfg.linear_key_head_dim, cfg.linear_value_head_dim, eps,
+                vector("$(d).dt_bias"),
+                vector("$(d).A_log"),
+                vector("$(d).norm.weight"),
+                cfg.linear_num_key_heads,
+                cfg.linear_num_value_heads,
+                cfg.linear_key_head_dim,
+                cfg.linear_value_head_dim,
+                eps,
             )
         else
             throw(ArgumentError("unsupported Qwen3.5 layer type `$(kind)`"))
@@ -168,13 +192,20 @@ function Qwen3_5ForCausalLM(cfg::Qwen3_5Config, weights::AbstractDict{String,<:A
             _checkpoint_linear(weights, "$(prefix).mlp.up_proj"),
             _checkpoint_linear(weights, "$(prefix).mlp.down_proj"),
         )
-        DecoderLayer(mixer, norm("$(prefix).input_layernorm.weight"),
-            norm("$(prefix).post_attention_layernorm.weight"), mlp)
+        DecoderLayer(
+            mixer,
+            norm("$(prefix).input_layernorm.weight"),
+            norm("$(prefix).post_attention_layernorm.weight"),
+            mlp,
+        )
     end
     embedding = weights["$(P).embed_tokens.weight"]
     # (vocab, hidden) in HF; the file's order is the (hidden, vocab) a lookup wants.
-    table = eltype(embedding) == BFloat16 ? BF16Matrix(_file_order(embedding)) :
+    table = if eltype(embedding) == BFloat16
+        BF16Matrix(_file_order(embedding))
+    else
         permutedims(_dense32(embedding), (2, 1))
+    end
     lm_head = if cfg.tie_word_embeddings
         Linear(_dense32(embedding), nothing)
     else
@@ -207,17 +238,28 @@ function qwen3_5_state_dict_map(cfg::Qwen3_5Config)
         end
         mixer = (layer..., :self_attn)
         if kind === :full_attention
-            for (hf, field) in (("q_proj", :wq), ("k_proj", :wk), ("v_proj", :wv), ("o_proj", :wo))
-                out["$(prefix).self_attn.$(hf).weight"] = ((mixer..., field, :weight), :as_is)
+            for (hf, field) in
+                (("q_proj", :wq), ("k_proj", :wk), ("v_proj", :wv), ("o_proj", :wo))
+                out["$(prefix).self_attn.$(hf).weight"] = (
+                    (mixer..., field, :weight), :as_is
+                )
                 if cfg.attention_bias
-                    out["$(prefix).self_attn.$(hf).bias"] = ((mixer..., field, :bias), :as_is)
+                    out["$(prefix).self_attn.$(hf).bias"] = (
+                        (mixer..., field, :bias), :as_is
+                    )
                 end
             end
-            out["$(prefix).self_attn.q_norm.weight"] = ((mixer..., :q_norm, :weight), :as_is)
-            out["$(prefix).self_attn.k_norm.weight"] = ((mixer..., :k_norm, :weight), :as_is)
+            out["$(prefix).self_attn.q_norm.weight"] = (
+                (mixer..., :q_norm, :weight), :as_is
+            )
+            out["$(prefix).self_attn.k_norm.weight"] = (
+                (mixer..., :k_norm, :weight), :as_is
+            )
         else
             for proj in (:in_proj_qkv, :in_proj_z, :in_proj_b, :in_proj_a, :out_proj)
-                out["$(prefix).linear_attn.$(proj).weight"] = ((mixer..., proj, :weight), :as_is)
+                out["$(prefix).linear_attn.$(proj).weight"] = (
+                    (mixer..., proj, :weight), :as_is
+                )
             end
             out["$(prefix).linear_attn.conv1d.weight"] = ((mixer..., :conv1d), :as_is)
             out["$(prefix).linear_attn.dt_bias"] = ((mixer..., :dt_bias), :as_is)
@@ -234,7 +276,9 @@ end
 Populate `lm` from an HF-keyed dictionary, copying the embeddings into the LM
 head when the checkpoint ties them (Qwen3.5's small models do).
 """
-function load_state_dict!(lm::Qwen3_5ForCausalLM, weights::AbstractDict{String,<:AbstractArray})
+function load_state_dict!(
+    lm::Qwen3_5ForCausalLM, weights::AbstractDict{String,<:AbstractArray}
+)
     load_into!(lm, weights, qwen3_5_state_dict_map(lm.config))
     if lm.config.tie_word_embeddings
         copyto!(lm.lm_head.weight, permutedims(lm.model.embed_tokens.weight, (2, 1)))
@@ -255,8 +299,17 @@ function build_caches(
     cfg = lm.config
     proto = lm.model.embed_tokens.weight
     return Any[
-        layer.self_attn isa GatedDeltaNet ? DeltaNetCache(layer.self_attn, batch_size) :
-        KVCache(proto, cfg.head_dim, cfg.num_key_value_heads, max_seq, batch_size; eltype=eltype)
-        for layer in lm.model.layers
+        if layer.self_attn isa GatedDeltaNet
+            DeltaNetCache(layer.self_attn, batch_size)
+        else
+            KVCache(
+                proto,
+                cfg.head_dim,
+                cfg.num_key_value_heads,
+                max_seq,
+                batch_size;
+                eltype=eltype,
+            )
+        end for layer in lm.model.layers
     ]
 end

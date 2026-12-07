@@ -22,8 +22,11 @@ end
     # Both are optional in HF configs: `head_dim` falls back to hidden ÷ heads and
     # `num_key_value_heads` to MHA. Every decoder family shares this rule.
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 8,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 8,
         "max_position_embeddings" => 512,
     ]
 
@@ -42,8 +45,11 @@ end
 
 @testset "Llama rope_scaling" begin
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 8,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 8,
         "max_position_embeddings" => 512,
     ]
 
@@ -52,8 +58,10 @@ end
         _cfg(
             base...,
             "rope_scaling" => Dict(
-                "rope_type" => "llama3", "factor" => 32.0,
-                "low_freq_factor" => 1.0, "high_freq_factor" => 4.0,
+                "rope_type" => "llama3",
+                "factor" => 32.0,
+                "low_freq_factor" => 1.0,
+                "high_freq_factor" => 4.0,
                 "original_max_position_embeddings" => 8192,
             ),
         ),
@@ -79,8 +87,11 @@ end
 @testset "null and missing mean the same thing" begin
     # Mistral v0.3 ships `"sliding_window": null`, v0.2 ships a number.
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 8,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 8,
         "max_position_embeddings" => 512,
     ]
     @test isnothing(config_from_json(MistralConfig, _cfg(base...)).sliding_window)
@@ -96,16 +107,22 @@ end
 
 @testset "Qwen slides only the layers HF slides" begin
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 4, "num_attention_heads" => 8,
-        "max_position_embeddings" => 512, "sliding_window" => 4096,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 4,
+        "num_attention_heads" => 8,
+        "max_position_embeddings" => 512,
+        "sliding_window" => 4096,
     ]
     # Qwen2.5 states a window but leaves the flag off, so the window is inert.
     @test isnothing(config_from_json(QwenConfig, _cfg(base...)).sliding_window)
     # With the flag on, layers from `max_window_layers` (default 28) onwards slide,
     # which for a 4-layer model is none of them.
     @test isnothing(
-        config_from_json(QwenConfig, _cfg(base..., "use_sliding_window" => true)).sliding_window,
+        config_from_json(
+            QwenConfig, _cfg(base..., "use_sliding_window" => true)
+        ).sliding_window,
     )
     cfg = config_from_json(
         QwenConfig, _cfg(base..., "use_sliding_window" => true, "max_window_layers" => 1)
@@ -119,7 +136,9 @@ end
     cfg = config_from_json(QwenConfig, _cfg(base..., "layer_types" => kinds))
     @test cfg.sliding_window == 4096 && cfg.max_window_layers == 2
     @test isnothing(
-        config_from_json(QwenConfig, _cfg(base..., "layer_types" => fill("full_attention", 4))).sliding_window,
+        config_from_json(
+            QwenConfig, _cfg(base..., "layer_types" => fill("full_attention", 4))
+        ).sliding_window,
     )
     @test_throws ArgumentError config_from_json(
         QwenConfig, _cfg(base..., "layer_types" => reverse(kinds))
@@ -128,9 +147,14 @@ end
 
 @testset "Qwen3 drops the bias and normalizes queries and keys" begin
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 4, "num_key_value_heads" => 2,
-        "head_dim" => 32, "max_position_embeddings" => 512,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 4,
+        "num_key_value_heads" => 2,
+        "head_dim" => 32,
+        "max_position_embeddings" => 512,
     ]
     qwen2 = config_from_json(QwenConfig, _cfg(base..., "model_type" => "qwen2"))
     @test qwen2.qkv_bias && !qwen2.o_bias && !qwen2.qk_norm
@@ -139,7 +163,8 @@ end
     @test !qwen3.qkv_bias && !qwen3.o_bias && qwen3.qk_norm
     @test qwen3.head_dim == 32                       # not hidden ÷ heads = 16
     biased = config_from_json(
-        QwenConfig, _cfg(base..., "architectures" => ["Qwen3ForCausalLM"], "attention_bias" => true)
+        QwenConfig,
+        _cfg(base..., "architectures" => ["Qwen3ForCausalLM"], "attention_bias" => true),
     )
     @test biased.qkv_bias && biased.o_bias
 
@@ -153,26 +178,39 @@ end
 
 @testset "RoPE base from either spelling, scaling refused" begin
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 8,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 8,
         "max_position_embeddings" => 512,
     ]
-    @test config_from_json(QwenConfig, _cfg(base..., "rope_theta" => 5.0e5)).rope_theta == 5.0e5
+    @test config_from_json(QwenConfig, _cfg(base..., "rope_theta" => 5.0e5)).rope_theta ==
+        5.0e5
     nested = Dict("rope_type" => "default", "rope_theta" => 2.0e5)
-    @test config_from_json(QwenConfig, _cfg(base..., "rope_parameters" => nested)).rope_theta == 2.0e5
+    @test config_from_json(
+        QwenConfig, _cfg(base..., "rope_parameters" => nested)
+    ).rope_theta == 2.0e5
     @test config_from_json(QwenConfig, _cfg(base...)).rope_theta == 1.0e6
     @test_throws ArgumentError config_from_json(
-        QwenConfig, _cfg(base..., "rope_scaling" => Dict("rope_type" => "yarn", "factor" => 4.0))
+        QwenConfig,
+        _cfg(base..., "rope_scaling" => Dict("rope_type" => "yarn", "factor" => 4.0)),
     )
     @test_throws ArgumentError config_from_json(
-        QwenConfig, _cfg(base..., "rope_parameters" => Dict("rope_type" => "yarn", "rope_theta" => 1.0e6))
+        QwenConfig,
+        _cfg(
+            base..., "rope_parameters" => Dict("rope_type" => "yarn", "rope_theta" => 1.0e6)
+        ),
     )
 end
 
 @testset "Gemma optional softcaps" begin
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 8,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 8,
         "max_position_embeddings" => 512,
     ]
     bare = config_from_json(GemmaConfig, _cfg(base...))
@@ -197,8 +235,11 @@ end
 
 @testset "Phi-3 refuses unsupported context extension" begin
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 8,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 8,
         "max_position_embeddings" => 4096,
     ]
     @test config_from_json(Phi3Config, _cfg(base...)) isa Phi3Config
@@ -208,7 +249,7 @@ end
         Phi3Config, _cfg(base..., "partial_rotary_factor" => 0.5)
     )
     @test_throws ArgumentError config_from_json(
-        Phi3Config, _cfg(base..., "rope_scaling" => Dict("type" => "longrope")),
+        Phi3Config, _cfg(base..., "rope_scaling" => Dict("type" => "longrope"))
     )
 end
 
@@ -216,8 +257,12 @@ end
     cfg = config_from_json(
         GPT2Config,
         _cfg(
-            "vocab_size" => 50257, "n_embd" => 768, "n_layer" => 12, "n_head" => 12,
-            "n_positions" => 1024, "n_inner" => nothing,
+            "vocab_size" => 50257,
+            "n_embd" => 768,
+            "n_layer" => 12,
+            "n_head" => 12,
+            "n_positions" => 1024,
+            "n_inner" => nothing,
             "layer_norm_epsilon" => 1.0e-5,
         ),
     )
@@ -232,8 +277,12 @@ end
     @test config_from_json(
         GPT2Config,
         _cfg(
-            "vocab_size" => 50257, "n_embd" => 768, "n_layer" => 12, "n_head" => 12,
-            "n_positions" => 1024, "n_inner" => 5000,
+            "vocab_size" => 50257,
+            "n_embd" => 768,
+            "n_layer" => 12,
+            "n_head" => 12,
+            "n_positions" => 1024,
+            "n_inner" => 5000,
         ),
     ).intermediate_size == 5000                   # stated n_inner wins
 end
@@ -242,9 +291,13 @@ end
     cfg = config_from_json(
         NeoXConfig,
         _cfg(
-            "vocab_size" => 50304, "hidden_size" => 512, "intermediate_size" => 2048,
-            "num_hidden_layers" => 6, "num_attention_heads" => 8,
-            "max_position_embeddings" => 2048, "rotary_pct" => 0.25,
+            "vocab_size" => 50304,
+            "hidden_size" => 512,
+            "intermediate_size" => 2048,
+            "num_hidden_layers" => 6,
+            "num_attention_heads" => 8,
+            "max_position_embeddings" => 2048,
+            "rotary_pct" => 0.25,
             "rotary_emb_base" => 10_000.0,
         ),
     )
@@ -255,13 +308,15 @@ end
 
 @testset "Mixtral requires the expert counts" begin
     base = [
-        "vocab_size" => 32, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 8,
+        "vocab_size" => 32,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 8,
         "max_position_embeddings" => 512,
     ]
     cfg = config_from_json(
-        MixtralConfig,
-        _cfg(base..., "num_local_experts" => 8, "num_experts_per_tok" => 2),
+        MixtralConfig, _cfg(base..., "num_local_experts" => 8, "num_experts_per_tok" => 2)
     )
     @test cfg.num_local_experts == 8
     @test cfg.num_experts_per_tok == 2
@@ -271,8 +326,11 @@ end
 
 @testset "BERT and RoBERTa flavors come from the checkpoint shape" begin
     base = [
-        "vocab_size" => 30522, "hidden_size" => 64, "intermediate_size" => 128,
-        "num_hidden_layers" => 2, "num_attention_heads" => 8,
+        "vocab_size" => 30522,
+        "hidden_size" => 64,
+        "intermediate_size" => 128,
+        "num_hidden_layers" => 2,
+        "num_attention_heads" => 8,
         "max_position_embeddings" => 512,
     ]
 
@@ -289,8 +347,10 @@ end
         BertConfig,
         _cfg(
             base...,
-            "model_type" => "roberta", "architectures" => ["RobertaForMaskedLM"],
-            "max_position_embeddings" => 514, "type_vocab_size" => 1,
+            "model_type" => "roberta",
+            "architectures" => ["RobertaForMaskedLM"],
+            "max_position_embeddings" => 514,
+            "type_vocab_size" => 1,
             "pad_token_id" => 1,
         ),
     )
@@ -304,8 +364,7 @@ end
     # Sentence-embedding checkpoints (bge, e5) export the bare trunk, so the
     # weights carry no namespace prefix.
     trunk = config_from_json(
-        BertConfig,
-        _cfg(base..., "model_type" => "bert", "architectures" => ["BertModel"]),
+        BertConfig, _cfg(base..., "model_type" => "bert", "architectures" => ["BertModel"])
     )
     @test trunk.hf_prefix == ""
     @test _bert_flavor(_cfg("model_type" => "roberta")).prefix == "roberta"
@@ -315,8 +374,12 @@ end
     gpt2_style = config_from_json(
         NomicBertConfig,
         _cfg(
-            "n_embd" => 768, "n_head" => 12, "n_layer" => 12, "n_inner" => 3072,
-            "rotary_emb_base" => 1000.0, "layer_norm_epsilon" => 1.0e-12,
+            "n_embd" => 768,
+            "n_head" => 12,
+            "n_layer" => 12,
+            "n_inner" => 3072,
+            "rotary_emb_base" => 1000.0,
+            "layer_norm_epsilon" => 1.0e-12,
             "vocab_size" => 30528,
         ),
     )
@@ -330,10 +393,13 @@ end
     bert_style = config_from_json(
         NomicBertConfig,
         _cfg(
-            "hidden_size" => 768, "num_attention_heads" => 12,
-            "num_hidden_layers" => 12, "intermediate_size" => 3072,
+            "hidden_size" => 768,
+            "num_attention_heads" => 12,
+            "num_hidden_layers" => 12,
+            "intermediate_size" => 3072,
             "rope_parameters" => Dict("rope_theta" => 1000.0),
-            "layer_norm_eps" => 1.0e-12, "vocab_size" => 30528,
+            "layer_norm_eps" => 1.0e-12,
+            "vocab_size" => 30528,
         ),
     )
     @test bert_style.hidden_size == gpt2_style.hidden_size
@@ -345,8 +411,10 @@ end
     vit = config_from_json(
         ViTConfig,
         _cfg(
-            "hidden_size" => 768, "num_hidden_layers" => 12,
-            "num_attention_heads" => 12, "intermediate_size" => 3072,
+            "hidden_size" => 768,
+            "num_hidden_layers" => 12,
+            "num_attention_heads" => 12,
+            "intermediate_size" => 3072,
             "architectures" => ["ViTForImageClassification"],
             "id2label" => Dict(string(i) => "class$(i)" for i in 0:4),
         ),
@@ -357,17 +425,19 @@ end
     trunk = config_from_json(
         ViTConfig,
         _cfg(
-            "hidden_size" => 768, "num_hidden_layers" => 12,
-            "num_attention_heads" => 12, "intermediate_size" => 3072,
-            "architectures" => ["ViTModel"], "num_labels" => 3,
+            "hidden_size" => 768,
+            "num_hidden_layers" => 12,
+            "num_attention_heads" => 12,
+            "intermediate_size" => 3072,
+            "architectures" => ["ViTModel"],
+            "num_labels" => 3,
         ),
     )
     @test trunk.hf_prefix == ""                    # bare trunk export
     @test trunk.num_labels == 3
 
     dino = config_from_json(
-        Dinov2Config,
-        _cfg("architectures" => ["Dinov2Model"], "num_register_tokens" => 4),
+        Dinov2Config, _cfg("architectures" => ["Dinov2Model"], "num_register_tokens" => 4)
     )
     @test dino.hf_prefix == ""
     @test dino.num_register_tokens == 4
@@ -403,10 +473,15 @@ end
     cfg = config_from_json(
         WhisperConfig,
         _cfg(
-            "vocab_size" => 51865, "num_mel_bins" => 80, "d_model" => 512,
-            "encoder_layers" => 6, "encoder_attention_heads" => 8,
-            "encoder_ffn_dim" => 2048, "decoder_layers" => 6,
-            "decoder_attention_heads" => 8, "decoder_ffn_dim" => 2048,
+            "vocab_size" => 51865,
+            "num_mel_bins" => 80,
+            "d_model" => 512,
+            "encoder_layers" => 6,
+            "encoder_attention_heads" => 8,
+            "encoder_ffn_dim" => 2048,
+            "decoder_layers" => 6,
+            "decoder_attention_heads" => 8,
+            "decoder_ffn_dim" => 2048,
         ),
     )
     @test cfg.d_model == 512
@@ -423,8 +498,7 @@ end
         _cfg("architectures" => ["SomeFutureHead", "GPT2LMHeadModel"])
     ) == "GPT2LMHeadModel"
     # No architectures at all, so fall back to model_type.
-    @test _resolve_architecture(_cfg("model_type" => "mistral")) ==
-        "MistralForCausalLM"
+    @test _resolve_architecture(_cfg("model_type" => "mistral")) == "MistralForCausalLM"
 
     # Unsupported checkpoints name what they were, rather than loading a wrong
     # near neighbour.
@@ -457,9 +531,16 @@ end
     # through the auto path and check every parameter survived the round trip.
     Random.seed!(0xA07)
     cfg = LlamaConfig(;
-        vocab_size=32, hidden_size=16, intermediate_size=32, num_hidden_layers=2,
-        num_attention_heads=4, num_key_value_heads=2, head_dim=4,
-        max_position_embeddings=64, rope_theta=500_000.0, tie_word_embeddings=false,
+        vocab_size=32,
+        hidden_size=16,
+        intermediate_size=32,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=4,
+        max_position_embeddings=64,
+        rope_theta=500_000.0,
+        tie_word_embeddings=false,
     )
     source = LlamaForCausalLM(cfg)
 
@@ -476,11 +557,17 @@ end
         joinpath(dir, "config.json"),
         JSON3.write(
             Dict(
-                "architectures" => ["LlamaForCausalLM"], "model_type" => "llama",
-                "vocab_size" => 32, "hidden_size" => 16, "intermediate_size" => 32,
-                "num_hidden_layers" => 2, "num_attention_heads" => 4,
-                "num_key_value_heads" => 2, "head_dim" => 4,
-                "max_position_embeddings" => 64, "rope_theta" => 500_000.0,
+                "architectures" => ["LlamaForCausalLM"],
+                "model_type" => "llama",
+                "vocab_size" => 32,
+                "hidden_size" => 16,
+                "intermediate_size" => 32,
+                "num_hidden_layers" => 2,
+                "num_attention_heads" => 4,
+                "num_key_value_heads" => 2,
+                "head_dim" => 4,
+                "max_position_embeddings" => 64,
+                "rope_theta" => 500_000.0,
                 "tie_word_embeddings" => false,
             ),
         ),

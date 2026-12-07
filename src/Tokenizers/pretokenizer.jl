@@ -22,7 +22,9 @@ struct SplitPreTokenizer <: PreTokenizer
     invert::Bool
 end
 
-SplitPreTokenizer(pattern::Regex, behavior::Symbol) = SplitPreTokenizer(pattern, behavior, false)
+function SplitPreTokenizer(pattern::Regex, behavior::Symbol)
+    return SplitPreTokenizer(pattern, behavior, false)
+end
 
 # Whitespace splitting that drops the whitespace, by Unicode's White_Space property.
 struct WhitespaceSplitPreTokenizer <: PreTokenizer end
@@ -46,8 +48,9 @@ struct MetaspacePreTokenizer <: PreTokenizer
     split::Bool
 end
 
-MetaspacePreTokenizer(replacement, prepend_scheme) =
-    MetaspacePreTokenizer(replacement, prepend_scheme, false)
+function MetaspacePreTokenizer(replacement, prepend_scheme)
+    return MetaspacePreTokenizer(replacement, prepend_scheme, false)
+end
 
 """
     BertPreTokenizer
@@ -123,13 +126,20 @@ function _split_text(pattern::Regex, behavior::Symbol, invert::Bool, t::String)
 end
 
 function apply_pre(p::SplitPreTokenizer, ts::Vector{String})
-    return reduce(vcat, (_split_text(p.pattern, p.behavior, p.invert, t) for t in ts); init=String[])
+    return reduce(
+        vcat, (_split_text(p.pattern, p.behavior, p.invert, t) for t in ts); init=String[]
+    )
 end
 
 _is_white_space(c::Char) = isspace(c) || c == '\u2028' || c == '\u2029'
 
-apply_pre(::WhitespaceSplitPreTokenizer, ts::Vector{String}) =
-    reduce(vcat, (String.(split(t, _is_white_space; keepempty=false)) for t in ts); init=String[])
+function apply_pre(::WhitespaceSplitPreTokenizer, ts::Vector{String})
+    return reduce(
+        vcat,
+        (String.(split(t, _is_white_space; keepempty=false)) for t in ts);
+        init=String[],
+    )
+end
 
 function apply_pre(p::ByteLevelPreTokenizer, ts::Vector{String})
     out = String[]
@@ -159,7 +169,9 @@ function apply_pre(p::MetaspacePreTokenizer, ts::Vector{String})
             s = p.replacement * s
         end
         if p.split
-            append!(out, _split_text(_literal_regex(p.replacement), :merged_with_next, false, s))
+            append!(
+                out, _split_text(_literal_regex(p.replacement), :merged_with_next, false, s)
+            )
         else
             push!(out, s)
         end
@@ -334,9 +346,16 @@ function apply_dec(d::WordPieceDecoder, s::AbstractString)
         # brackets looks reasonable but diverges from the reference decoding,
         # which keeps their spaces.
         for (from, to) in (
-            " ." => ".", " ?" => "?", " !" => "!", " ," => ",",
-            " ' " => "'", " n't" => "n't", " 'm" => "'m", " 's" => "'s",
-            " 've" => "'ve", " 're" => "'re",
+            " ." => ".",
+            " ?" => "?",
+            " !" => "!",
+            " ," => ",",
+            " ' " => "'",
+            " n't" => "n't",
+            " 'm" => "'m",
+            " 's" => "'s",
+            " 've" => "'ve",
+            " 're" => "'re",
         )
             str = replace(str, from => to)
         end

@@ -184,8 +184,12 @@ end
     # them under `transformer.`. Both must load to the same parameters.
     Random.seed!(0xC0F)
     cfg = GPT2Config(;
-        vocab_size=16, hidden_size=8, intermediate_size=16, num_hidden_layers=2,
-        num_attention_heads=2, max_position_embeddings=16,
+        vocab_size=16,
+        hidden_size=8,
+        intermediate_size=16,
+        num_hidden_layers=2,
+        num_attention_heads=2,
+        max_position_embeddings=16,
     )
     prefixed = _gpt2_synthetic_state_dict(cfg)
     bare = Dict(replace(k, "transformer." => "") => v for (k, v) in prefixed)

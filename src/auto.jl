@@ -51,11 +51,18 @@ function load(
         return Models.load_gguf_model(repo_or_dir; kwargs...)
     end
     if !isnothing(gguf_file)
-        path = isdir(repo_or_dir) ? joinpath(repo_or_dir, gguf_file) :
+        path = if isdir(repo_or_dir)
+            joinpath(repo_or_dir, gguf_file)
+        else
             HFHub.download_file(
-                repo_or_dir, gguf_file; revision=revision, cache_dir=cache_dir, token=token,
+                repo_or_dir,
+                gguf_file;
+                revision=revision,
+                cache_dir=cache_dir,
+                token=token,
                 verbose=verbose,
             )
+        end
         return Models.load_gguf_model(path; kwargs...)
     end
     dir = if isdir(repo_or_dir)

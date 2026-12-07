@@ -12,7 +12,12 @@ using HuggingFaceTransformers.Layers: flash_sdpa
 using CUDA
 
 function HuggingFaceTransformers.Layers.sdpa(
-    q::CuArray, k_t::CuArray, v::CuArray; scale, softcap=nothing, drop=nothing,
+    q::CuArray,
+    k_t::CuArray,
+    v::CuArray;
+    scale,
+    softcap=nothing,
+    drop=nothing,
     sinks=nothing,
 )
     # Move the host-built drop mask to the device for on-GPU slicing.

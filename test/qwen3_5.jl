@@ -16,7 +16,10 @@ function _naive_delta_net(m::GatedDeltaNet, x::AbstractMatrix)
     qkv = m.in_proj_qkv.weight * x
     kernel = size(m.conv1d, 3)
     padded = hcat(zeros(Float32, size(qkv, 1), kernel - 1), qkv)
-    conv = [sum(m.conv1d[c, 1, j] * padded[c, t + j - 1] for j in 1:kernel) for c in axes(qkv, 1), t in 1:T]
+    conv = [
+        sum(m.conv1d[c, 1, j] * padded[c, t + j - 1] for j in 1:kernel) for
+        c in axes(qkv, 1), t in 1:T
+    ]
     conv = conv .* NNlib.sigmoid.(conv)
     z = m.in_proj_z.weight * x
     b = NNlib.sigmoid.(m.in_proj_b.weight * x)
@@ -36,7 +39,9 @@ function _naive_delta_net(m::GatedDeltaNet, x::AbstractMatrix)
             S = S + k * (b[h, t] * (v - S' * k))'
             o = S' * q
             gate = z[(h - 1) * hv .+ (1:hv), t]
-            o = o ./ sqrt(sum(abs2, o) / hv + m.eps) .* m.norm_weight .* (gate .* NNlib.sigmoid.(gate))
+            o =
+                o ./ sqrt(sum(abs2, o) / hv + m.eps) .* m.norm_weight .*
+                (gate .* NNlib.sigmoid.(gate))
             out[(h - 1) * hv .+ (1:hv), t] = o
         end
     end
@@ -68,7 +73,8 @@ end
         cache2 = DeltaNetCache(m, 1)
         prefix = m(x[:, 1:5, :]; cache=cache2, step=1)
         rest = [m(x[:, t:t, :]; cache=cache2, step=t) for t in 6:9]
-        @test hcat(prefix[:, :, 1], (r[:, :, 1] for r in rest)...) ≈ full[:, :, 1] rtol = 1.0e-5
+        @test hcat(prefix[:, :, 1], (r[:, :, 1] for r in rest)...) ≈ full[:, :, 1] rtol =
+            1.0e-5
         # Step 1 starts over, whatever the cache held.
         @test m(x; cache=cache2, step=1) ≈ full
     end
@@ -86,8 +92,16 @@ end
 @testset "GQA output gate and zero-centered q/k norms" begin
     rng = Xoshiro(12)
     plain = GQA(16, 4, 2, 4, RoPE(4; base=10_000.0))
-    gated = GQA(16, 4, 2, 4, RoPE(4; base=10_000.0); output_gate=true, qk_norm_eps=1.0e-6,
-        qk_norm_zero_centered=true)
+    gated = GQA(
+        16,
+        4,
+        2,
+        4,
+        RoPE(4; base=10_000.0);
+        output_gate=true,
+        qk_norm_eps=1.0e-6,
+        qk_norm_zero_centered=true,
+    )
     @test gated.q_norm isa GemmaRMSNorm && size(gated.wq.weight) == (32, 16)
     # Per head, queries then gate rows. Zero gate rows make every gate sigmoid(0).
     for h in 1:4
@@ -109,10 +123,20 @@ end
 
 function _tiny_qwen3_5_config(; kwargs...)
     return Qwen3_5Config(;
-        vocab_size=64, hidden_size=32, intermediate_size=48, num_hidden_layers=4,
-        num_attention_heads=4, num_key_value_heads=2, head_dim=8, linear_num_key_heads=2,
-        linear_num_value_heads=4, linear_key_head_dim=8, linear_value_head_dim=8,
-        max_position_embeddings=64, partial_rotary_factor=0.5, kwargs...,
+        vocab_size=64,
+        hidden_size=32,
+        intermediate_size=48,
+        num_hidden_layers=4,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=8,
+        linear_num_key_heads=2,
+        linear_num_value_heads=4,
+        linear_key_head_dim=8,
+        linear_value_head_dim=8,
+        max_position_embeddings=64,
+        partial_rotary_factor=0.5,
+        kwargs...,
     )
 end
 
@@ -132,7 +156,9 @@ end
         @test count(c -> c isa DeltaNetCache, caches) == 3
         lm(ids[1:6, :]; caches=caches, step=1)
         steps = [lm(ids[t:t, :]; caches=caches, step=t) for t in 7:9]
-        @test all(isapprox(steps[j], logits[:, 6 + j:6 + j, :]; atol=1.0e-4) for j in 1:3)
+        @test all(
+            isapprox(steps[j], logits[:, (6 + j):(6 + j), :]; atol=1.0e-4) for j in 1:3
+        )
     end
 
     @testset "batched generation with left padding matches one at a time" begin
@@ -157,13 +183,26 @@ end
 
     @testset "tied embeddings, built from the tensors" begin
         tied_cfg = _tiny_qwen3_5_config(; tie_word_embeddings=true)
-        tied = load_state_dict!(Qwen3_5ForCausalLM(tied_cfg), Dict{String,Array{Float32}}(
-            key => (t === :transpose ? permutedims(_resolve(lm, p), (2, 1)) : copy(_resolve(lm, p)))
-            for (key, (p, t)) in qwen3_5_state_dict_map(tied_cfg)
-        ))
+        tied = load_state_dict!(
+            Qwen3_5ForCausalLM(tied_cfg),
+            Dict{String,Array{Float32}}(
+                key => (
+                    if t === :transpose
+                        permutedims(_resolve(lm, p), (2, 1))
+                    else
+                        copy(_resolve(lm, p))
+                    end
+                ) for (key, (p, t)) in qwen3_5_state_dict_map(tied_cfg)
+            ),
+        )
         sd = Dict{String,Array{Float32}}(
-            key => (t === :transpose ? permutedims(_resolve(tied, p), (2, 1)) : copy(_resolve(tied, p)))
-            for (key, (p, t)) in qwen3_5_state_dict_map(tied_cfg)
+            key => (
+                if t === :transpose
+                    permutedims(_resolve(tied, p), (2, 1))
+                else
+                    copy(_resolve(tied, p))
+                end
+            ) for (key, (p, t)) in qwen3_5_state_dict_map(tied_cfg)
         )
         @test !haskey(sd, "lm_head.weight")
         @test Qwen3_5ForCausalLM(tied_cfg, sd)(ids) ≈ tied(ids)
@@ -174,20 +213,35 @@ end
 
 @testset "config_from_json(Qwen3_5Config)" begin
     text = Dict(
-        "vocab_size" => 64, "hidden_size" => 32, "intermediate_size" => 48,
-        "num_hidden_layers" => 4, "num_attention_heads" => 4, "num_key_value_heads" => 2,
-        "head_dim" => 8, "linear_num_key_heads" => 2, "linear_num_value_heads" => 4,
-        "linear_key_head_dim" => 8, "linear_value_head_dim" => 8,
-        "max_position_embeddings" => 64, "tie_word_embeddings" => true,
-        "rope_parameters" => Dict("rope_type" => "default", "rope_theta" => 1.0e7,
-            "partial_rotary_factor" => 0.25, "mrope_interleaved" => true),
+        "vocab_size" => 64,
+        "hidden_size" => 32,
+        "intermediate_size" => 48,
+        "num_hidden_layers" => 4,
+        "num_attention_heads" => 4,
+        "num_key_value_heads" => 2,
+        "head_dim" => 8,
+        "linear_num_key_heads" => 2,
+        "linear_num_value_heads" => 4,
+        "linear_key_head_dim" => 8,
+        "linear_value_head_dim" => 8,
+        "max_position_embeddings" => 64,
+        "tie_word_embeddings" => true,
+        "rope_parameters" => Dict(
+            "rope_type" => "default",
+            "rope_theta" => 1.0e7,
+            "partial_rotary_factor" => 0.25,
+            "mrope_interleaved" => true,
+        ),
     )
     parse(raw) = config_from_json(Qwen3_5Config, JSON3.read(JSON3.write(raw)))
 
     # Qwen's checkpoints are multimodal: the language model's settings are nested.
-    nested = parse(Dict("architectures" => ["Qwen3_5ForConditionalGeneration"], "text_config" => text))
+    nested = parse(
+        Dict("architectures" => ["Qwen3_5ForConditionalGeneration"], "text_config" => text)
+    )
     @test nested.hf_prefix == "model.language_model" && nested.tie_word_embeddings
-    @test nested.layer_types == [:linear_attention, :linear_attention, :linear_attention, :full_attention]
+    @test nested.layer_types ==
+        [:linear_attention, :linear_attention, :linear_attention, :full_attention]
     @test nested.rope_theta == 1.0e7 && nested.partial_rotary_factor == 0.25
 
     flat = parse(merge(text, Dict("model_type" => "qwen3_5_text")))

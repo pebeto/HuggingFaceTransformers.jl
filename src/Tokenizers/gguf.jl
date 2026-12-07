@@ -9,13 +9,21 @@ const _QWEN2_SPLIT = raw"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\
 
 function _gguf_byte_level_pre(pre::AbstractString)
     pre in ("llama-bpe", "llama3") && return SequencePreTokenizer(
-        PreTokenizer[SplitPreTokenizer(Regex(_LLAMA3_SPLIT), :isolated), ByteLevelPreTokenizer(false, false)],
+        PreTokenizer[
+            SplitPreTokenizer(Regex(_LLAMA3_SPLIT), :isolated),
+            ByteLevelPreTokenizer(false, false),
+        ],
     )
     pre == "qwen2" && return SequencePreTokenizer(
-        PreTokenizer[SplitPreTokenizer(Regex(_QWEN2_SPLIT), :isolated), ByteLevelPreTokenizer(false, false)],
+        PreTokenizer[
+            SplitPreTokenizer(Regex(_QWEN2_SPLIT), :isolated),
+            ByteLevelPreTokenizer(false, false),
+        ],
     )
     pre == "smollm" && return SequencePreTokenizer(
-        PreTokenizer[SplitPreTokenizer(r"\p{N}", :isolated), ByteLevelPreTokenizer(false, true)],
+        PreTokenizer[
+            SplitPreTokenizer(r"\p{N}", :isolated), ByteLevelPreTokenizer(false, true)
+        ],
     )
     pre in ("gpt-2", "default") && return ByteLevelPreTokenizer(false, true)
     throw(
@@ -31,7 +39,9 @@ end
 # normal piece into two normal pieces, ranked by the whole piece's score, then by
 # its id (SentencePiece orders its vocabulary by score), then by the parts' scores.
 function _merges_from_scores(tokens, scores, types)
-    normal = Dict{String,Int}(tokens[i] => i for i in eachindex(tokens) if types[i] == _GGUF_NORMAL)
+    normal = Dict{String,Int}(
+        tokens[i] => i for i in eachindex(tokens) if types[i] == _GGUF_NORMAL
+    )
     ranked = Tuple{Float32,Int,Float32,Float32,Int,String,String}[]
     for (piece, i) in normal
         length(piece) < 2 && continue
@@ -72,28 +82,41 @@ function _gguf_tokenizer(path::AbstractString)
         vocab = Dict(t => i - 1 for (i, t) in enumerate(tokens))
         unk = id("unknown")
         model = BPEModel(
-            vocab, _merges_from_scores(tokens, Float32.(key("scores")), types),
-            isnothing(unk) ? nothing : tokens[unk + 1]; byte_fallback=true,
+            vocab,
+            _merges_from_scores(tokens, Float32.(key("scores")), types),
+            isnothing(unk) ? nothing : tokens[unk + 1];
+            byte_fallback=true,
         )
         # llama.cpp prefixes a space to every run of text, also after a control
         # token mid-prompt, as HF's legacy Llama tokenizer does.
         prefix = Bool(key("add_space_prefix", true))
         replace_spaces = ReplaceNormalizer(" ", "▁")
-        norm = prefix ? SequenceNormalizer(Normalizer[PrependNormalizer("▁"), replace_spaces]) : replace_spaces
+        norm = if prefix
+            SequenceNormalizer(Normalizer[PrependNormalizer("▁"), replace_spaces])
+        else
+            replace_spaces
+        end
         pre = IdentityPreTokenizer()
         steps = Decoder[ReplaceDecoder("▁", " "), ByteFallbackDecoder(), FuseDecoder()]
         prefix && push!(steps, StripDecoder(" ", 1, 0))
         dec = SequenceDecoder(steps)
         add_bos = Bool(key("add_bos_token", true))
     else
-        throw(ArgumentError("GGUF tokenizer model `$(kind)` is not supported; supported are gpt2 and llama"))
+        throw(
+            ArgumentError(
+                "GGUF tokenizer model `$(kind)` is not supported; supported are gpt2 and llama",
+            ),
+        )
     end
 
     added = AddedToken[
-        AddedToken(i - 1, tokens[i], types[i] != _GGUF_USER_DEFINED)
-        for i in eachindex(tokens) if types[i] in (_GGUF_UNKNOWN, _GGUF_CONTROL, _GGUF_USER_DEFINED)
+        AddedToken(i - 1, tokens[i], types[i] != _GGUF_USER_DEFINED) for
+        i in eachindex(tokens) if
+        types[i] in (_GGUF_UNKNOWN, _GGUF_CONTROL, _GGUF_USER_DEFINED)
     ]
     prefix_ids = add_bos && !isnothing(bos) ? [bos] : Int[]
     suffix_ids = Bool(key("add_eos_token", false)) && !isnothing(eos) ? [eos] : Int[]
-    return _assemble_tokenizer(model, norm, pre, dec, added, PostProcessor(prefix_ids, suffix_ids))
+    return _assemble_tokenizer(
+        model, norm, pre, dec, added, PostProcessor(prefix_ids, suffix_ids)
+    )
 end

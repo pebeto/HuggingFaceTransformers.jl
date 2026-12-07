@@ -169,9 +169,17 @@ end
 # that does not divide the hidden size (4 heads x 8 = 32 != 16).
 function _tiny_qwen3_config()
     return QwenConfig(;
-        vocab_size=64, hidden_size=16, intermediate_size=32, num_hidden_layers=2,
-        num_attention_heads=4, num_key_value_heads=2, head_dim=8,
-        max_position_embeddings=16, tie_word_embeddings=true, qkv_bias=false, qk_norm=true,
+        vocab_size=64,
+        hidden_size=16,
+        intermediate_size=32,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=8,
+        max_position_embeddings=16,
+        tie_word_embeddings=true,
+        qkv_bias=false,
+        qk_norm=true,
     )
 end
 
@@ -194,7 +202,8 @@ end
         end
         fresh = QwenForCausalLM(cfg)
         load_state_dict!(fresh, sd)
-        @test fresh.model.layers[2].self_attn.k_norm.weight == sd["model.layers.1.self_attn.k_norm.weight"]
+        @test fresh.model.layers[2].self_attn.k_norm.weight ==
+            sd["model.layers.1.self_attn.k_norm.weight"]
         @test fresh.lm_head.weight == permutedims(fresh.model.embed_tokens.weight, (2, 1))
     end
 

@@ -176,22 +176,42 @@ function vit_state_dict_map(cfg::ViTConfig)
     for i in 0:(cfg.num_hidden_layers - 1)
         lp = (:vit, :layers, i + 1)
         pre = "$(p).encoder.layer.$(i)"
-        out["$(pre).attention.attention.query.weight"] = ((lp..., :self_attn, :wq, :weight), :as_is)
-        out["$(pre).attention.attention.query.bias"] = ((lp..., :self_attn, :wq, :bias), :as_is)
-        out["$(pre).attention.attention.key.weight"] = ((lp..., :self_attn, :wk, :weight), :as_is)
-        out["$(pre).attention.attention.key.bias"] = ((lp..., :self_attn, :wk, :bias), :as_is)
-        out["$(pre).attention.attention.value.weight"] = ((lp..., :self_attn, :wv, :weight), :as_is)
-        out["$(pre).attention.attention.value.bias"] = ((lp..., :self_attn, :wv, :bias), :as_is)
-        out["$(pre).attention.output.dense.weight"] = ((lp..., :self_attn, :wo, :weight), :as_is)
-        out["$(pre).attention.output.dense.bias"] = ((lp..., :self_attn, :wo, :bias), :as_is)
+        out["$(pre).attention.attention.query.weight"] = (
+            (lp..., :self_attn, :wq, :weight), :as_is
+        )
+        out["$(pre).attention.attention.query.bias"] = (
+            (lp..., :self_attn, :wq, :bias), :as_is
+        )
+        out["$(pre).attention.attention.key.weight"] = (
+            (lp..., :self_attn, :wk, :weight), :as_is
+        )
+        out["$(pre).attention.attention.key.bias"] = (
+            (lp..., :self_attn, :wk, :bias), :as_is
+        )
+        out["$(pre).attention.attention.value.weight"] = (
+            (lp..., :self_attn, :wv, :weight), :as_is
+        )
+        out["$(pre).attention.attention.value.bias"] = (
+            (lp..., :self_attn, :wv, :bias), :as_is
+        )
+        out["$(pre).attention.output.dense.weight"] = (
+            (lp..., :self_attn, :wo, :weight), :as_is
+        )
+        out["$(pre).attention.output.dense.bias"] = (
+            (lp..., :self_attn, :wo, :bias), :as_is
+        )
         out["$(pre).intermediate.dense.weight"] = ((lp..., :mlp, :c_fc, :weight), :as_is)
         out["$(pre).intermediate.dense.bias"] = ((lp..., :mlp, :c_fc, :bias), :as_is)
         out["$(pre).output.dense.weight"] = ((lp..., :mlp, :c_proj, :weight), :as_is)
         out["$(pre).output.dense.bias"] = ((lp..., :mlp, :c_proj, :bias), :as_is)
         out["$(pre).layernorm_before.weight"] = ((lp..., :input_layernorm, :weight), :as_is)
         out["$(pre).layernorm_before.bias"] = ((lp..., :input_layernorm, :bias), :as_is)
-        out["$(pre).layernorm_after.weight"] = ((lp..., :post_attention_layernorm, :weight), :as_is)
-        out["$(pre).layernorm_after.bias"] = ((lp..., :post_attention_layernorm, :bias), :as_is)
+        out["$(pre).layernorm_after.weight"] = (
+            (lp..., :post_attention_layernorm, :weight), :as_is
+        )
+        out["$(pre).layernorm_after.bias"] = (
+            (lp..., :post_attention_layernorm, :bias), :as_is
+        )
     end
 
     out["$(p).layernorm.weight"] = ((:vit, :layernorm, :weight), :as_is)
@@ -218,7 +238,10 @@ function load_state_dict!(
     emb = lm.vit.embeddings
 
     conv = weights["$(p).embeddings.patch_embeddings.projection.weight"]  # (hidden, C, P, P)
-    copyto!(emb.patch_embeddings.projection.weight, reshape(Array(conv), lm.config.hidden_size, :))
+    copyto!(
+        emb.patch_embeddings.projection.weight,
+        reshape(Array(conv), lm.config.hidden_size, :),
+    )
     copyto!(
         emb.patch_embeddings.projection.bias,
         weights["$(p).embeddings.patch_embeddings.projection.bias"],

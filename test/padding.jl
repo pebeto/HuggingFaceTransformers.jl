@@ -94,9 +94,16 @@ using HuggingFaceTransformers.Layers: GQA, RoPE, sdpa, flash_sdpa
     @testset "a padded batch matches per-sequence runs through a whole model" begin
         Random.seed!(0xA6)
         cfg = LlamaConfig(;
-            vocab_size=32, hidden_size=16, intermediate_size=32, num_hidden_layers=2,
-            num_attention_heads=4, num_key_value_heads=2, head_dim=4,
-            max_position_embeddings=32, rope_theta=10000.0, tie_word_embeddings=false,
+            vocab_size=32,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=4,
+            max_position_embeddings=32,
+            rope_theta=10000.0,
+            tie_word_embeddings=false,
         )
         lm = LlamaForCausalLM(cfg)
 
@@ -104,7 +111,9 @@ using HuggingFaceTransformers.Layers: GQA, RoPE, sdpa, flash_sdpa
         mask = Bool[1 1; 1 1; 1 0; 1 0]
         batched = lm(ids; padding_mask=mask)
 
-        @test isapprox(batched[:, :, 1], lm(reshape([3, 7, 11, 5], :, 1))[:, :, 1]; rtol=1e-5)
+        @test isapprox(
+            batched[:, :, 1], lm(reshape([3, 7, 11, 5], :, 1))[:, :, 1]; rtol=1e-5
+        )
         @test isapprox(batched[:, 1:2, 2], lm(reshape([9, 2], :, 1))[:, :, 1]; rtol=1e-5)
     end
 end

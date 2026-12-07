@@ -1,5 +1,6 @@
 using Test
-using HuggingFaceTransformers.Generation: ChatTemplate, apply_chat_template, load_chat_template
+using HuggingFaceTransformers.Generation:
+    ChatTemplate, apply_chat_template, load_chat_template
 using JSON3
 
 @testset verbose = true "building blocks" begin
@@ -13,7 +14,8 @@ using JSON3
 
     @testset "a closing delimiter inside a string literal" begin
         # Qwen2.5's tool prompt prints a JSON shape from a string inside `{{ }}`.
-        @test apply_chat_template("{{ '<call>{{\"name\": x}}</call>' }}!", []) == "<call>{{\"name\": x}}</call>!"
+        @test apply_chat_template("{{ '<call>{{\"name\": x}}</call>' }}!", []) ==
+            "<call>{{\"name\": x}}</call>!"
         @test apply_chat_template("{% if 'a %} b' %}yes{% endif %}", []) == "yes"
     end
 
@@ -123,7 +125,9 @@ end
         src = "{% set ns = namespace(n=0) %}{% for x in xs %}{% set ns.n = ns.n + x %}{% endfor %}{{ ns.n }}"
         @test act(src; xs=[1, 2, 3]) == "6"
         # A plain `set` inside a loop stays inside it, as in Jinja.
-        @test act("{% set n = 0 %}{% for x in xs %}{% set n = x %}{% endfor %}{{ n }}"; xs=[1, 2]) == "0"
+        @test act(
+            "{% set n = 0 %}{% for x in xs %}{% set n = x %}{% endfor %}{{ n }}"; xs=[1, 2]
+        ) == "0"
         @test_throws ArgumentError act("{% set d.n = 1 %}"; d=Dict("n" => 0))
     end
 
@@ -137,30 +141,39 @@ end
     end
 
     @testset "string methods" begin
-        @test act("{{ s.startswith('<a>') and s.endswith('</a>') }}"; s="<a>x</a>") == "True"
-        @test act("{{ s.split('</t>')[0].rstrip('\\n') }}|{{ s.split('</t>')[-1].lstrip('\\n') }}";
-            s="one\n</t>\ntwo") == "one|two"
+        @test act("{{ s.startswith('<a>') and s.endswith('</a>') }}"; s="<a>x</a>") ==
+            "True"
+        @test act(
+            "{{ s.split('</t>')[0].rstrip('\\n') }}|{{ s.split('</t>')[-1].lstrip('\\n') }}";
+            s="one\n</t>\ntwo",
+        ) == "one|two"
         @test act("{{ s.strip('\\n') }}|{{ s.strip() }}"; s="\n x \n") == " x |x"
         @test act("{{ s.split() | length }}"; s=" a  b c ") == "3"
         @test act("{{ s.split(',', 1) | tojson }}"; s="a,b,c") == "[\"a\", \"b,c\"]"
-        @test act("{{ s.upper() }}{{ s.lower() }}{{ s.replace('b', 'x') }}"; s="aB") == "ABabaB"
-        @test act("{{ d.get('k', 'none') }}{{ d.get('z', 'dflt') }}"; d=Dict("k" => "v")) == "vdflt"
+        @test act("{{ s.upper() }}{{ s.lower() }}{{ s.replace('b', 'x') }}"; s="aB") ==
+            "ABabaB"
+        @test act("{{ d.get('k', 'none') }}{{ d.get('z', 'dflt') }}"; d=Dict("k" => "v")) ==
+            "vdflt"
         @test_throws ArgumentError act("{{ s.zfill(3) }}"; s="1")
     end
 
     @testset "tests" begin
         @test act("{{ x is string }}{{ n is string }}"; x="a", n=1) == "TrueFalse"
-        @test act("{{ f is false }}{{ u is false }}{{ 0 is false }}"; f=false) == "TrueFalseFalse"
-        @test act("{{ 1 is number }}{{ t is number }}{{ t is boolean }}"; t=true) == "TrueFalseTrue"
+        @test act("{{ f is false }}{{ u is false }}{{ 0 is false }}"; f=false) ==
+            "TrueFalseFalse"
+        @test act("{{ 1 is number }}{{ t is number }}{{ t is boolean }}"; t=true) ==
+            "TrueFalseTrue"
         @test act("{{ d is mapping }}{{ xs is sequence }}"; d=Dict(), xs=[1]) == "TrueTrue"
         @test act("{{ u is undefined }}") == "True"
     end
 
     @testset "loop controls and loop variables" begin
-        src = "{% for x in xs %}{% if x == 2 %}{% continue %}{% endif %}" *
+        src =
+            "{% for x in xs %}{% if x == 2 %}{% continue %}{% endif %}" *
             "{% if x == 4 %}{% break %}{% endif %}{{ x }}{% endfor %}"
         @test act(src; xs=[1, 2, 3, 4, 5]) == "13"
-        @test act("{% for x in xs %}{{ loop.revindex0 }}{% endfor %}"; xs=[1, 2, 3]) == "210"
+        @test act("{% for x in xs %}{{ loop.revindex0 }}{% endfor %}"; xs=[1, 2, 3]) ==
+            "210"
         @test_throws ArgumentError act("{% break %}")
         # Iterating a mapping yields its keys.
         @test act("{% for k in d %}{{ k }}{% endfor %}"; d=Dict("only" => 1)) == "only"
@@ -169,8 +182,9 @@ end
     @testset "trim_blocks and lstrip_blocks, as HF configures Jinja" begin
         # Expected strings come from Jinja2 with trim_blocks=True, lstrip_blocks=True.
         @test act("{% if true %}\n    hello\n{% endif %}\nbye") == "    hello\nbye"
-        @test act("a\n    {% if true %}\n  b\n    {%+ if true %}c{% endif %}\n{% endif +%}\nz") ==
-            "a\n  b\n    c\nz"
+        @test act(
+            "a\n    {% if true %}\n  b\n    {%+ if true %}c{% endif %}\n{% endif +%}\nz"
+        ) == "a\n  b\n    c\nz"
         @test act("x {% if true %}y{% endif %} w") == "x y w"
         @test act("  {# note #}\nq") == "q"
         @test act("{{ 'v' }}\n  {% if true %}t{% endif %}") == "v\nt"
@@ -178,56 +192,80 @@ end
 
     @testset "macros" begin
         # Expected strings come from Jinja2 under HF's settings.
-        src = "{% macro greet(name, punct='!') %}Hi {{ name }}{{ punct }}{% endmacro %}" *
+        src =
+            "{% macro greet(name, punct='!') %}Hi {{ name }}{{ punct }}{% endmacro %}" *
             "{{ greet('Ana') }} {{ greet('Bo', '?') }} {{ greet(name='Cy', punct='.') }}"
         @test act(src) == "Hi Ana! Hi Bo? Hi Cy."
         # Recursion, as gpt-oss's schema renderer uses.
-        @test act("{%- macro count(n) -%}{%- if n > 0 -%}{{ n }}{{ count(n - 1) }}{%- endif -%}" *
-                  "{%- endmacro -%}{{ count(3) }}") == "321"
+        @test act(
+            "{%- macro count(n) -%}{%- if n > 0 -%}{{ n }}{{ count(n - 1) }}{%- endif -%}" *
+            "{%- endmacro -%}{{ count(3) }}",
+        ) == "321"
         # The body sees the template's variables.
-        @test act("{%- macro who() -%}{{ user }}{%- endmacro -%}{{ who() }}"; user="dana") == "dana"
+        @test act(
+            "{%- macro who() -%}{{ user }}{%- endmacro -%}{{ who() }}"; user="dana"
+        ) == "dana"
         @test_throws ArgumentError act("{% macro f(a) %}{% endmacro %}{{ f(1, 2) }}")
     end
 
     @testset "inline if, list literals, filter arguments" begin
-        @test act("{{ 'yes' if flag else 'no' }}{{ 'only' if flag }}|" *
-                  "{{ x if missing is defined else 'fallback' }}"; flag=false) == "no|fallback"
-        @test act("{{ 'a' in (opts or []) }}{{ [1, 2, 3] | length }}{{ [] | length }}"; opts=nothing) ==
-            "False30"
-        @test act("{{ xs | join(', ') }}|{{ xs | join }}|{{ missing | default('dflt') }}|" *
-                  "{{ '' | default('empty', true) }}"; xs=["a", "b"]) == "a, b|ab|dflt|empty"
+        @test act(
+            "{{ 'yes' if flag else 'no' }}{{ 'only' if flag }}|" *
+            "{{ x if missing is defined else 'fallback' }}";
+            flag=false,
+        ) == "no|fallback"
+        @test act(
+            "{{ 'a' in (opts or []) }}{{ [1, 2, 3] | length }}{{ [] | length }}";
+            opts=nothing,
+        ) == "False30"
+        @test act(
+            "{{ xs | join(', ') }}|{{ xs | join }}|{{ missing | default('dflt') }}|" *
+            "{{ '' | default('empty', true) }}";
+            xs=["a", "b"],
+        ) == "a, b|ab|dflt|empty"
     end
 
     @testset "unpacking loops over items()" begin
         d = JSON3.read("""{"b": 1, "a": 2}""")      # keeps key order, as a Python dict does
-        @test act("{% for k, v in d.items() %}{{ k }}={{ v }};{% endfor %}{{ d.keys() | list | tojson }}"; d) ==
-            "b=1;a=2;[\"b\", \"a\"]"
+        @test act(
+            "{% for k, v in d.items() %}{{ k }}={{ v }};{% endfor %}{{ d.keys() | list | tojson }}";
+            d,
+        ) == "b=1;a=2;[\"b\", \"a\"]"
         @test_throws ArgumentError act("{% for a, b, c in d.items() %}{% endfor %}"; d)
     end
 
     @testset "~ concatenation, safe, items, and printing none" begin
         # Expected strings come from Jinja2. `~` binds tighter than `+` and looser
         # than `*`; `none` prints as Python's None, an undefined value as nothing.
-        @test act("{{ none }}|{{ x }}|{{ 'a' ~ none }}|{{ 'a' ~ 1 ~ undefined_name }}|{{ 2 * 3 ~ 4 }}";
-            x=nothing) == "None|None|aNone|a1|64"
-        @test act("{% for k, v in d | items %}{{ k }}={{ v }}{% endfor %}"; d=Dict("a" => 1)) == "a=1"
+        @test act(
+            "{{ none }}|{{ x }}|{{ 'a' ~ none }}|{{ 'a' ~ 1 ~ undefined_name }}|{{ 2 * 3 ~ 4 }}";
+            x=nothing,
+        ) == "None|None|aNone|a1|64"
+        @test act(
+            "{% for k, v in d | items %}{{ k }}={{ v }}{% endfor %}"; d=Dict("a" => 1)
+        ) == "a=1"
         @test act("{{ '<b>' | safe }}") == "<b>"
     end
 
     @testset "tuple literals" begin
-        @test act("{{ x in ('a', 'b') }}{{ x not in ('c',) }}{{ () | length }}{{ (1 + 2) * 3 }}"; x="b") ==
-            "TrueTrue09"
+        @test act(
+            "{{ x in ('a', 'b') }}{{ x not in ('c',) }}{{ () | length }}{{ (1 + 2) * 3 }}";
+            x="b",
+        ) == "TrueTrue09"
     end
 
     @testset "strftime_now" begin
         @test act("{{ strftime_now('%Y') }}") == Libc.strftime("%Y", time())
         # A variable of the same name shadows the built-in, which is how HF's
         # templates are rendered with a fixed date.
-        @test act("{{ strftime_now('%Y-%m-%d') }}"; strftime_now=_ -> "2025-08-05") == "2025-08-05"
+        @test act("{{ strftime_now('%Y-%m-%d') }}"; strftime_now=_ -> "2025-08-05") ==
+            "2025-08-05"
     end
 
     @testset "tojson is Python's json.dumps" begin
-        x = Dict("a" => Any[1.5, 1.0e-5, 1.0e16, 1.0e15, 0.0001, nothing, true, "é\"\n\t\x01"])
+        x = Dict(
+            "a" => Any[1.5, 1.0e-5, 1.0e16, 1.0e15, 0.0001, nothing, true, "é\"\n\t\x01"]
+        )
         @test act("{{ x | tojson }}"; x) ==
             "{\"a\": [1.5, 1e-05, 1e+16, 1000000000000000.0, 0.0001, null, true, \"é\\\"\\n\\t\\u0001\"]}"
         nested = JSON3.read("""{"a": [1, {"b": null}], "c": {}}""")
@@ -371,8 +409,7 @@ end
     # sections with `{% if tools %}`. Jinja skips those branches when the caller
     # passes no tools, so an undefined name has to be falsy rather than an error.
     @testset "undefined is falsy, not an error" begin
-        @test apply_chat_template("{% if tools %}T{% else %}none{% endif %}", []) ==
-            "none"
+        @test apply_chat_template("{% if tools %}T{% else %}none{% endif %}", []) == "none"
         @test apply_chat_template("{% if not tools %}skipped{% endif %}", []) == "skipped"
         @test apply_chat_template("{% if tools %}T{% endif %}ok", []) == "ok"
     end
@@ -384,8 +421,9 @@ end
     @testset "a missing member is undefined too" begin
         # `message.tool_calls` on a message that has no such key.
         msgs = [Dict("role" => "user", "content" => "hi")]
-        tmpl = "{% for m in messages %}{% if m.tool_calls %}T{% else %}-{% endif %}" *
-               "{% endfor %}"
+        tmpl =
+            "{% for m in messages %}{% if m.tool_calls %}T{% else %}-{% endif %}" *
+            "{% endfor %}"
         @test apply_chat_template(tmpl, msgs) == "-"
         @test apply_chat_template("[{{ messages[0].nope }}]", msgs) == "[]"
     end
@@ -400,8 +438,7 @@ end
         @test apply_chat_template(
             "{% if x is defined %}y{% else %}n{% endif %}", []; x=nothing
         ) == "y"
-        @test apply_chat_template("{% if x is defined %}y{% else %}n{% endif %}", []) ==
-            "n"
+        @test apply_chat_template("{% if x is defined %}y{% else %}n{% endif %}", []) == "n"
     end
 
     @testset "reaching through an undefined value still raises" begin
@@ -424,13 +461,19 @@ const _CHAT_TEMPLATE_FIXTURE = joinpath(@__DIR__, "fixtures", "chat_template_par
         for tmpl in JSON3.read(read(_CHAT_TEMPLATE_FIXTURE, String)).templates
             template = ChatTemplate(String(tmpl.template))
             @testset "$(tmpl.name): $(case.name)" for case in tmpl.cases
-                kwargs = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in get(case, :kwargs, Dict()))
+                kwargs = Dict{Symbol,Any}(
+                    Symbol(k) => v for (k, v) in get(case, :kwargs, Dict())
+                )
                 isnothing(get(case, :tools, nothing)) || (kwargs[:tools] = case.tools)
                 # gpt-oss's system message carries the date; the recorder pinned it.
                 haskey(case, :date) && (kwargs[:strftime_now] = _ -> String(case.date))
-                render() = template(
-                    case.messages; add_generation_prompt=case.add_generation_prompt, kwargs...
-                )
+                function render()
+                    return template(
+                        case.messages;
+                        add_generation_prompt=case.add_generation_prompt,
+                        kwargs...,
+                    )
+                end
                 if haskey(case, :raises)
                     @test_throws ArgumentError render()      # HF raised too
                 else
@@ -454,7 +497,10 @@ end
         rm(joinpath(dir, "chat_template.jinja"))
 
         # Several named templates: `default` unless asked otherwise.
-        named = [Dict("name" => "default", "template" => "d"), Dict("name" => "tool_use", "template" => "t")]
+        named = [
+            Dict("name" => "default", "template" => "d"),
+            Dict("name" => "tool_use", "template" => "t"),
+        ]
         write(config, JSON3.write(Dict("chat_template" => named)))
         @test load_chat_template(dir)([]) == "d"
         @test load_chat_template(dir; name="tool_use")([]) == "t"

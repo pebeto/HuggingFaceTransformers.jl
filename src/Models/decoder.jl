@@ -60,7 +60,10 @@ struct DecoderLayer{A,N1,N2,M}
 end
 
 function (layer::DecoderLayer)(
-    x::AbstractArray; cache=nothing, step=nothing, position_ids=nothing,
+    x::AbstractArray;
+    cache=nothing,
+    step=nothing,
+    position_ids=nothing,
     padding_mask=nothing,
 )
     h = layer.input_layernorm(x)
@@ -90,13 +93,15 @@ struct DecoderModel{E,L,N}
 end
 
 function (m::DecoderModel)(
-    input_ids::AbstractMatrix{<:Integer}; caches=nothing, step=nothing,
-    position_ids=nothing, padding_mask=nothing,
+    input_ids::AbstractMatrix{<:Integer};
+    caches=nothing,
+    step=nothing,
+    position_ids=nothing,
+    padding_mask=nothing,
 )
     h = m.embed_tokens(input_ids)
     return forward_embeds(
-        m, h; caches=caches, step=step, position_ids=position_ids,
-        padding_mask=padding_mask,
+        m, h; caches=caches, step=step, position_ids=position_ids, padding_mask=padding_mask
     )
 end
 
@@ -108,13 +113,20 @@ embeddings, skipping token lookup. Used by multimodal models (LLaVA) that splice
 image features into the embedding stream.
 """
 function forward_embeds(
-    m::DecoderModel, h::AbstractArray; caches=nothing, step=nothing,
-    position_ids=nothing, padding_mask=nothing,
+    m::DecoderModel,
+    h::AbstractArray;
+    caches=nothing,
+    step=nothing,
+    position_ids=nothing,
+    padding_mask=nothing,
 )
     for i in eachindex(m.layers)
         cache_i = isnothing(caches) ? nothing : caches[i]
         h = m.layers[i](
-            h; cache=cache_i, step=step, position_ids=position_ids,
+            h;
+            cache=cache_i,
+            step=step,
+            position_ids=position_ids,
             padding_mask=padding_mask,
         )
     end

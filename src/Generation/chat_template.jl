@@ -85,7 +85,11 @@ in its metadata, or `tokenizer.chat_template.<name>` for another named one.
 function load_chat_template(path::AbstractString; name::AbstractString="default")
     if isfile(path) && endswith(path, ".gguf")
         meta = GGUF._open_gguf(path).metadata
-        key = name == "default" ? "tokenizer.chat_template" : "tokenizer.chat_template.$(name)"
+        key = if name == "default"
+            "tokenizer.chat_template"
+        else
+            "tokenizer.chat_template.$(name)"
+        end
         haskey(meta, key) || throw(ArgumentError("$(path) has no `$(key)`"))
         return ChatTemplate(String(meta[key]))
     end

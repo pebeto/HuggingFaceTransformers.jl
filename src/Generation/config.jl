@@ -76,19 +76,34 @@ function load_generation_config(path::AbstractString)
         throw(ArgumentError("no generation_config.json or config.json in $(dir)"))
     raw = JSON3.read(read(model, String))
     haskey(raw, :eos_token_id) || !haskey(raw, :text_config) || (raw = raw[:text_config])
-    ids = Dict(k => raw[k] for k in (:eos_token_id, :bos_token_id, :pad_token_id) if haskey(raw, k))
+    ids = Dict(
+        k => raw[k] for k in (:eos_token_id, :bos_token_id, :pad_token_id) if haskey(raw, k)
+    )
     return _generation_config(ids)
 end
 
 # Control tokens llama.cpp ends generation on, found by their text.
 const _GGUF_TURN_ENDS = (
-    "<|eot_id|>", "<|eom_id|>", "<|end_of_text|>", "<|im_end|>", "<|endoftext|>", "<|end|>",
-    "<end_of_turn>", "<EOT>",
+    "<|eot_id|>",
+    "<|eom_id|>",
+    "<|end_of_text|>",
+    "<|im_end|>",
+    "<|endoftext|>",
+    "<|end|>",
+    "<end_of_turn>",
+    "<EOT>",
 )
 
 function _gguf_generation_config(path::AbstractString)
     meta = GGUF._open_gguf(path).metadata
-    id(name) = (v = get(meta, "tokenizer.ggml.$(name)_token_id", nothing); isnothing(v) ? nothing : Int(v))
+    function id(name)
+        return (v = get(meta, "tokenizer.ggml.$(name)_token_id", nothing);
+        if isnothing(v)
+            nothing
+        else
+            Int(v)
+        end)
+    end
     eos = Int[i for i in (id("eos"), id("eot"), id("eom")) if !isnothing(i)]
     tokens = get(meta, "tokenizer.ggml.tokens", String[])
     types = get(meta, "tokenizer.ggml.token_type", fill(3, length(tokens)))
@@ -96,7 +111,9 @@ function _gguf_generation_config(path::AbstractString)
         types[i] == 3 && t in _GGUF_TURN_ENDS && push!(eos, i - 1)
     end
     eos = unique(eos)
-    return GenerationConfig(; eos_token_id=eos, bos_token_id=id("bos"), pad_token_id=id("padding"))
+    return GenerationConfig(;
+        eos_token_id=eos, bos_token_id=id("bos"), pad_token_id=id("padding")
+    )
 end
 
 # The keywords a config supplies to `generate`. `n_prompt` turns HF's total

@@ -137,11 +137,8 @@ end
     q, k_t, v = _qkv(6, 10, 8, 2; seed=0x40)
     drop = Bool[(j - 1) > (i - 1) for i in 1:6, j in 1:10]
 
-    for (label, kwargs) in (
-        ("no mask", (;)),
-        ("causal mask", (; drop=drop)),
-        ("softcap", (; softcap=30.0f0)),
-    )
+    for (label, kwargs) in
+        (("no mask", (;)), ("causal mask", (; drop=drop)), ("softcap", (; softcap=30.0f0)))
         gq_flash, gk_flash, gv_flash = Flux.gradient(
             (a, b, c) -> sum(flash_sdpa(a, b, c; scale=scale, block_size=4, kwargs...)),
             q,

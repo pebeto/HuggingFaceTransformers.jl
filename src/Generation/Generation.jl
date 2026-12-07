@@ -203,7 +203,9 @@ function generate(
     generation_config::Union{Nothing,GenerationConfig}=nothing,
     kwargs...,
 )
-    return _generate(lm, input_ids; _config_kwargs(generation_config, length(input_ids))..., kwargs...)
+    return _generate(
+        lm, input_ids; _config_kwargs(generation_config, length(input_ids))..., kwargs...
+    )
 end
 
 function _generate(
@@ -346,11 +348,7 @@ function _generate(
 
     caches = build_caches(lm, width + max_new_tokens, batch)
     logits = lm(
-        ids;
-        caches=caches,
-        step=1,
-        position_ids=collect(0:(width - 1)),
-        padding_mask=mask,
+        ids; caches=caches, step=1, position_ids=collect(0:(width - 1)), padding_mask=mask
     )
     last_logits = [collect(logits[:, end, b]) for b in 1:batch]
 

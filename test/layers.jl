@@ -10,7 +10,9 @@ using Statistics
 
 # A copy of `g` with some fields replaced, so these tests don't have to spell out
 # every field (and break each time GQA gains one).
-_rebuild(g::GQA; kw...) = GQA((haskey(kw, f) ? kw[f] : getfield(g, f) for f in fieldnames(GQA))...)
+function _rebuild(g::GQA; kw...)
+    return GQA((haskey(kw, f) ? kw[f] : getfield(g, f) for f in fieldnames(GQA))...)
+end
 
 @testset "RMSNorm" begin
     dim = 8

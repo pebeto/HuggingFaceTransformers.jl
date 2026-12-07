@@ -4,7 +4,12 @@ using HuggingFaceTransformers.HFHub: snapshot_download
 using HuggingFaceTransformers.Tokenizers: load_tokenizer, encode
 using HuggingFaceTransformers.Generation: ChatTemplate, generate
 using HuggingFaceTransformers.Models:
-    GptOssConfig, GptOssForCausalLM, MXFP4Weights, config_from_json, read_config, load_weights
+    GptOssConfig,
+    GptOssForCausalLM,
+    MXFP4Weights,
+    config_from_json,
+    read_config,
+    load_weights
 
 # The full model needs ~42 GB once HF decodes its experts, so the reference is a
 # two-layer cut of the real checkpoint (one sliding, one full-attention layer),
@@ -33,7 +38,9 @@ else
             @test encode(tokenizer, String(fx.prompt)) == ids
         end
 
-        cfg = _first_layers(config_from_json(GptOssConfig, read_config(dir)), Int(fx.num_hidden_layers))
+        cfg = _first_layers(
+            config_from_json(GptOssConfig, read_config(dir)), Int(fx.num_hidden_layers)
+        )
         lm = GptOssForCausalLM(cfg, load_weights(dir))
         @test lm.model.layers[1].mlp.experts.gate_up isa MXFP4Weights
         @test lm.model.layers[1].self_attn.window_size == 128
@@ -56,7 +63,9 @@ else
             g = fx.generation
             template = ChatTemplate(read(joinpath(dir, "chat_template.jinja"), String))
             text = template(
-                g.messages; reasoning_effort=String(g.reasoning_effort), strftime_now=_ -> String(g.date)
+                g.messages;
+                reasoning_effort=String(g.reasoning_effort),
+                strftime_now=_ -> String(g.date),
             )
             prompt = encode(tokenizer, text)
             @test prompt == collect(g.prompt_ids)

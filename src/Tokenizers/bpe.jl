@@ -92,7 +92,9 @@ end
 function _push_byte_fallback!(out::Vector{Int}, model::BPEModel, token::AbstractString)
     ids = Int[]
     for byte in codeunits(token)
-        id = get(model.vocab, "<0x" * uppercase(string(byte; base=16, pad=2)) * ">", nothing)
+        id = get(
+            model.vocab, "<0x" * uppercase(string(byte; base=16, pad=2)) * ">", nothing
+        )
         id === nothing && return false
         push!(ids, id)
     end

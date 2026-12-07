@@ -89,7 +89,9 @@ function _save_safetensors(
     for name in sort(collect(keys(tensors)))
         src = tensors[name]
         a = eltype(src) in (UInt8, BFloat16, Float8E4M3) ? collect(src) : Float32.(src)
-        tag = Dict(UInt8 => "U8", BFloat16 => "BF16", Float8E4M3 => "F8_E4M3", Float32 => "F32")[eltype(a)]
+        tag = Dict(
+            UInt8 => "U8", BFloat16 => "BF16", Float8E4M3 => "F8_E4M3", Float32 => "F32"
+        )[eltype(a)]
         # C-order bytes = column-major of the dim-reversed array.
         c = ndims(a) <= 1 ? a : permutedims(a, reverse(ntuple(identity, ndims(a))))
         bytes = collect(reinterpret(UInt8, vec(collect(c))))

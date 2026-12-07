@@ -86,10 +86,18 @@ end
 @testset "Mixtral (MoE) forward on-device matches CPU" begin
     Random.seed!(0x93)
     cfg = MixtralConfig(;
-        vocab_size=64, hidden_size=16, intermediate_size=32, num_hidden_layers=2,
-        num_attention_heads=4, num_key_value_heads=2, head_dim=4,
-        max_position_embeddings=16, rope_theta=1_000_000.0, rms_norm_eps=1.0e-5,
-        num_local_experts=4, num_experts_per_tok=2,
+        vocab_size=64,
+        hidden_size=16,
+        intermediate_size=32,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=4,
+        max_position_embeddings=16,
+        rope_theta=1_000_000.0,
+        rms_norm_eps=1.0e-5,
+        num_local_experts=4,
+        num_experts_per_tok=2,
     )
     lm = MixtralForCausalLM(cfg)
     ids = reshape([1, 5, 9, 2], :, 1)
@@ -105,17 +113,33 @@ end
     dpx = dev(px)
 
     vit = ViTForImageClassification(
-        ViTConfig(; hidden_size=8, num_hidden_layers=2, num_attention_heads=2,
-            intermediate_size=16, image_size=8, patch_size=4, num_channels=3, num_labels=5),
+        ViTConfig(;
+            hidden_size=8,
+            num_hidden_layers=2,
+            num_attention_heads=2,
+            intermediate_size=16,
+            image_size=8,
+            patch_size=4,
+            num_channels=3,
+            num_labels=5,
+        ),
     )
     dvit = to_device(vit)(dpx)
     @test dvit isa DeviceArray
     @test dev_approx(dvit, vit(px))
 
     dino = Dinov2Model(
-        Dinov2Config(; hidden_size=8, num_hidden_layers=2, num_attention_heads=2,
-            intermediate_size=16, image_size=8, patch_size=4, num_channels=3,
-            layer_norm_eps=1.0e-6, num_register_tokens=2),
+        Dinov2Config(;
+            hidden_size=8,
+            num_hidden_layers=2,
+            num_attention_heads=2,
+            intermediate_size=16,
+            image_size=8,
+            patch_size=4,
+            num_channels=3,
+            layer_norm_eps=1.0e-6,
+            num_register_tokens=2,
+        ),
     )
     ddino = to_device(dino)(dpx)
     @test ddino isa DeviceArray
@@ -123,12 +147,26 @@ end
 
     siglip = SiglipModel(
         SiglipConfig(;
-            vision=SiglipVisionConfig(; hidden_size=8, intermediate_size=16,
-                num_hidden_layers=2, num_attention_heads=2, num_channels=3,
-                image_size=8, patch_size=4, layer_norm_eps=1.0e-6),
-            text=SiglipTextConfig(; vocab_size=20, hidden_size=8, intermediate_size=16,
-                num_hidden_layers=2, num_attention_heads=2, max_position_embeddings=6,
-                projection_size=8, layer_norm_eps=1.0e-6),
+            vision=SiglipVisionConfig(;
+                hidden_size=8,
+                intermediate_size=16,
+                num_hidden_layers=2,
+                num_attention_heads=2,
+                num_channels=3,
+                image_size=8,
+                patch_size=4,
+                layer_norm_eps=1.0e-6,
+            ),
+            text=SiglipTextConfig(;
+                vocab_size=20,
+                hidden_size=8,
+                intermediate_size=16,
+                num_hidden_layers=2,
+                num_attention_heads=2,
+                max_position_embeddings=6,
+                projection_size=8,
+                layer_norm_eps=1.0e-6,
+            ),
         ),
     )
     ids = rand(0:19, 5, 2)
@@ -140,9 +178,16 @@ end
 @testset "Whisper (encoder-decoder) on-device matches CPU" begin
     Random.seed!(0x95)
     cfg = WhisperConfig(;
-        vocab_size=20, num_mel_bins=4, d_model=8, encoder_layers=2,
-        encoder_attention_heads=2, encoder_ffn_dim=16, decoder_layers=2,
-        decoder_attention_heads=2, decoder_ffn_dim=16, max_source_positions=6,
+        vocab_size=20,
+        num_mel_bins=4,
+        d_model=8,
+        encoder_layers=2,
+        encoder_attention_heads=2,
+        encoder_ffn_dim=16,
+        decoder_layers=2,
+        decoder_attention_heads=2,
+        decoder_ffn_dim=16,
+        max_source_positions=6,
         max_target_positions=8,
     )
     m = WhisperModel(cfg)
@@ -159,9 +204,16 @@ end
     ids = rand(0:63, 5, 2)
 
     bert = BertEmbeddingModel(
-        BertConfig(; vocab_size=64, hidden_size=16, intermediate_size=32,
-            num_hidden_layers=2, num_attention_heads=4, max_position_embeddings=16,
-            type_vocab_size=2, layer_norm_eps=1.0e-12);
+        BertConfig(;
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            max_position_embeddings=16,
+            type_vocab_size=2,
+            layer_norm_eps=1.0e-12,
+        );
         pooling=:mean,
     )
     dbert = to_device(bert)(ids)
@@ -169,8 +221,15 @@ end
     @test dev_approx(dbert, bert(ids))
 
     nomic = BertEmbeddingModel(
-        NomicBertConfig(; vocab_size=64, hidden_size=16, intermediate_size=32,
-            num_hidden_layers=2, num_attention_heads=4, head_dim=4, rope_theta=1000.0),
+        NomicBertConfig(;
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            head_dim=4,
+            rope_theta=1000.0,
+        ),
     )
     dnomic = to_device(nomic)(ids)
     @test dnomic isa DeviceArray
@@ -226,9 +285,7 @@ end
     array_leaves(g) = filter(x -> x isa AbstractArray, fleaves(g))
 
     cpu_loss, cpu_g = Flux.withgradient(m -> loss(m, targets), model)
-    dev_loss, dev_g = Flux.withgradient(
-        m -> loss(m, dev(targets)), to_device(model)
-    )
+    dev_loss, dev_g = Flux.withgradient(m -> loss(m, dev(targets)), to_device(model))
 
     cpu_leaves, dev_leaves = array_leaves(cpu_g[1]), array_leaves(dev_g[1])
 
@@ -238,18 +295,25 @@ end
     @test all(l -> l isa DeviceArray, dev_leaves)        # no gradient fell back to host
     @test all(l -> any(!iszero, Array(l)), dev_leaves)   # and none silently zeroed out
     @test all(
-        ((d, c),) -> isapprox(Array(d), c; rtol=GRAD_RTOL),
-        zip(dev_leaves, cpu_leaves),
+        ((d, c),) -> isapprox(Array(d), c; rtol=GRAD_RTOL), zip(dev_leaves, cpu_leaves)
     )
 end
 
 @testset "LLaVA composition on-device matches CPU" begin
     Random.seed!(0x97)
     lm = LlamaForCausalLM(
-        LlamaConfig(; vocab_size=20, hidden_size=8, intermediate_size=16,
-            num_hidden_layers=2, num_attention_heads=2, num_key_value_heads=2,
-            head_dim=4, max_position_embeddings=32, rope_theta=10000.0,
-            tie_word_embeddings=false),
+        LlamaConfig(;
+            vocab_size=20,
+            hidden_size=8,
+            intermediate_size=16,
+            num_hidden_layers=2,
+            num_attention_heads=2,
+            num_key_value_heads=2,
+            head_dim=4,
+            max_position_embeddings=32,
+            rope_theta=10000.0,
+            tie_word_embeddings=false,
+        ),
     )
     feats = randn(Float32, 6, 3, 1)               # vision patch features (vision_hidden, n_patches, batch)
     ids = reshape([2, 19, 19, 19, 5], :, 1)       # 19 = image placeholder, ×3 patches

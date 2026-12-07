@@ -12,7 +12,8 @@ data[k, r] * scale[r]`. `data` is `(in, out)`, the checkpoint's byte order, so a
 lazy [`load_weights`](@ref) view is used in place. Multiplying decodes on the fly
 and never materializes `W`.
 """
-struct FP8Matrix{D<:AbstractMatrix{Float8E4M3},S<:AbstractVector{Float32}} <: AbstractMatrix{Float32}
+struct FP8Matrix{D<:AbstractMatrix{Float8E4M3},S<:AbstractVector{Float32}} <:
+       AbstractMatrix{Float32}
     data::D
     scale::S
     function FP8Matrix(data::AbstractMatrix{Float8E4M3}, scale::AbstractVector{<:Real})
@@ -35,11 +36,16 @@ input, each group scaled by an FP8 E4M3 scale divided by one `Float32` global
 scale: `W[r, k] = fp4 * scales[g, r] / global_scale`. `packed` is `(in ÷ 2, out)`
 and `scales` `(in ÷ 16, out)`, the checkpoint's byte order.
 """
-struct NVFP4Matrix{P<:AbstractMatrix{UInt8},S<:AbstractMatrix{Float8E4M3}} <: AbstractMatrix{Float32}
+struct NVFP4Matrix{P<:AbstractMatrix{UInt8},S<:AbstractMatrix{Float8E4M3}} <:
+       AbstractMatrix{Float32}
     packed::P
     scales::S
     global_scale::Float32
-    function NVFP4Matrix(packed::AbstractMatrix{UInt8}, scales::AbstractMatrix{Float8E4M3}, global_scale::Real)
+    function NVFP4Matrix(
+        packed::AbstractMatrix{UInt8},
+        scales::AbstractMatrix{Float8E4M3},
+        global_scale::Real,
+    )
         size(packed, 2) == size(scales, 2) && 8size(scales, 1) == size(packed, 1) || throw(
             DimensionMismatch("packed $(size(packed)) and scales $(size(scales)) disagree"),
         )
@@ -83,10 +89,14 @@ struct GGUFMatrix{T,B<:AbstractVector{UInt8}} <: AbstractMatrix{Float32}
     row_bytes::Int
 end
 
-function GGUFMatrix(type::Integer, bytes::AbstractVector{UInt8}, n_out::Integer, n_in::Integer)
+function GGUFMatrix(
+    type::Integer, bytes::AbstractVector{UInt8}, n_out::Integer, n_in::Integer
+)
     per_block, block_bytes = GGUF._block(type)
     n_in % per_block == 0 || throw(
-        DimensionMismatch("rows of $(n_in) do not fill whole $(GGUF._type_name(type)) blocks"),
+        DimensionMismatch(
+            "rows of $(n_in) do not fill whole $(GGUF._type_name(type)) blocks"
+        ),
     )
     row_bytes = (n_in ÷ per_block) * block_bytes
     length(bytes) == n_out * row_bytes ||
@@ -99,7 +109,9 @@ function Base.getindex(m::GGUFMatrix{T}, i::Int, j::Int) where {T}
     per_block, block_bytes = GGUF._block(T)
     offset = (i - 1) * m.row_bytes + ((j - 1) ÷ per_block) * block_bytes
     block = GGUF._dequantize!(
-        Vector{Float32}(undef, per_block), Val(T), view(m.bytes, (offset + 1):(offset + block_bytes)),
+        Vector{Float32}(undef, per_block),
+        Val(T),
+        view(m.bytes, (offset + 1):(offset + block_bytes)),
     )
     return block[(j - 1) % per_block + 1]
 end
@@ -108,7 +120,13 @@ end
 function _permute_rows(m::GGUFMatrix{T}, rows::AbstractVector{<:Integer}) where {T}
     bytes = Vector{UInt8}(undef, length(m.bytes))
     for (i, r) in enumerate(rows)
-        copyto!(bytes, (i - 1) * m.row_bytes + 1, m.bytes, (r - 1) * m.row_bytes + 1, m.row_bytes)
+        copyto!(
+            bytes,
+            (i - 1) * m.row_bytes + 1,
+            m.bytes,
+            (r - 1) * m.row_bytes + 1,
+            m.row_bytes,
+        )
     end
     return GGUFMatrix(T, bytes, m.n_out, m.n_in)
 end
@@ -142,7 +160,8 @@ end
 # its value: the bits land where Float16 keeps its exponent and mantissa, and the
 # conversion to Float32 (one instruction where the CPU has it) gets E2M1's
 # subnormal 0.5 right.
-@inline _fp4_lo(b::UInt16) = reinterpret(Float16, ((b << 12) & 0x8000) | ((b << 9) & 0x0e00))
+@inline _fp4_lo(b::UInt16) =
+    reinterpret(Float16, ((b << 12) & 0x8000) | ((b << 9) & 0x0e00))
 @inline _fp4_hi(b::UInt16) = reinterpret(Float16, ((b << 8) & 0x8000) | ((b << 5) & 0x0e00))
 const _FP4_UNIT = 2.0f0^14
 
@@ -198,7 +217,8 @@ function _decode_row!(buf, m::NVFP4Matrix, (packed, scales), r)
         s = _e4m3(UInt32(scales[scale_offset + n_groups])) * inv
         @inbounds for j in (n_bytes - 7):n_bytes
             byte = UInt16(packed[offset + j])
-            buf[j], buf[n_bytes + j] = Float32(_fp4_lo(byte)) * s, Float32(_fp4_hi(byte)) * s
+            buf[j], buf[n_bytes + j] = Float32(_fp4_lo(byte)) * s,
+            Float32(_fp4_hi(byte)) * s
         end
     end
     return buf
@@ -220,11 +240,16 @@ function _row_dot(m::NVFP4Matrix, (packed, scales), r, x, acc)
     offset, scale_offset = (r - 1) * n_bytes, (r - 1) * n_groups
     fill!(view(acc, 1:16), 0.0f0)
     @inbounds for p in 1:(n_groups ÷ 2)
-        s1, s2 = _e4m3(UInt32(scales[scale_offset + 2p - 1])), _e4m3(UInt32(scales[scale_offset + 2p]))
+        s1, s2 = _e4m3(UInt32(scales[scale_offset + 2p - 1])),
+        _e4m3(UInt32(scales[scale_offset + 2p]))
         base = 16(p - 1)
         @simd for j in 1:16
             byte = UInt16(packed[offset + base + j])
-            d = muladd(Float32(_fp4_lo(byte)), x[base + j], Float32(_fp4_hi(byte)) * x[n_bytes + base + j])
+            d = muladd(
+                Float32(_fp4_lo(byte)),
+                x[base + j],
+                Float32(_fp4_hi(byte)) * x[n_bytes + base + j],
+            )
             acc[j] = muladd(ifelse(j <= 8, s1, s2), d, acc[j])
         end
     end
@@ -236,7 +261,11 @@ function _row_dot(m::NVFP4Matrix, (packed, scales), r, x, acc)
         d = 0.0f0
         @inbounds for j in (n_bytes - 7):n_bytes
             byte = UInt16(packed[offset + j])
-            d = muladd(Float32(_fp4_lo(byte)), x[j], muladd(Float32(_fp4_hi(byte)), x[n_bytes + j], d))
+            d = muladd(
+                Float32(_fp4_lo(byte)),
+                x[j],
+                muladd(Float32(_fp4_hi(byte)), x[n_bytes + j], d),
+            )
         end
         s = muladd(_e4m3(UInt32(scales[scale_offset + n_groups])), d, s)
     end
@@ -257,7 +286,9 @@ _dot_scratch(::GGUFMatrix{GGUF.GGML_Q6_K}) = 16
 
 function _decode_row!(buf, m::GGUFMatrix{T}, bytes, r) where {T}
     offset = (r - 1) * m.row_bytes
-    GGUF._dequantize!(view(buf, 1:(m.n_in)), Val(T), view(bytes, (offset + 1):(offset + m.row_bytes)))
+    GGUF._dequantize!(
+        view(buf, 1:(m.n_in)), Val(T), view(bytes, (offset + 1):(offset + m.row_bytes))
+    )
     return buf
 end
 
@@ -322,10 +353,24 @@ function _row_dot(m::GGUFMatrix{GGUF.GGML_Q6_K}, b, r, x, _)
             @simd for l in (16g):(16g + 15)
                 h = b[qh + l]
                 lo, hi = b[ql + l], b[ql + l + 32]
-                a1 = muladd(Float32((lo & 0x0f) | ((h & 0x03) << 4)) - 32.0f0, x[o + l + 1], a1)
-                a2 = muladd(Float32((hi & 0x0f) | (((h >> 2) & 0x03) << 4)) - 32.0f0, x[o + l + 33], a2)
-                a3 = muladd(Float32((lo >> 4) | (((h >> 4) & 0x03) << 4)) - 32.0f0, x[o + l + 65], a3)
-                a4 = muladd(Float32((hi >> 4) | (((h >> 6) & 0x03) << 4)) - 32.0f0, x[o + l + 97], a4)
+                a1 = muladd(
+                    Float32((lo & 0x0f) | ((h & 0x03) << 4)) - 32.0f0, x[o + l + 1], a1
+                )
+                a2 = muladd(
+                    Float32((hi & 0x0f) | (((h >> 2) & 0x03) << 4)) - 32.0f0,
+                    x[o + l + 33],
+                    a2,
+                )
+                a3 = muladd(
+                    Float32((lo >> 4) | (((h >> 4) & 0x03) << 4)) - 32.0f0,
+                    x[o + l + 65],
+                    a3,
+                )
+                a4 = muladd(
+                    Float32((hi >> 4) | (((h >> 6) & 0x03) << 4)) - 32.0f0,
+                    x[o + l + 97],
+                    a4,
+                )
             end
             i8(k) = Float32(reinterpret(Int8, b[sc + k]))
             s = muladd(d, i8(0) * a1 + i8(2) * a2 + i8(4) * a3 + i8(6) * a4, s)
@@ -343,12 +388,25 @@ end
     @inbounds @simd for k in axes(buf, 1)
         w1, w2, w3, w4 = buf[k, 1], buf[k, 2], buf[k, 3], buf[k, 4]
         x1, x2, x3, x4 = x[k, t1], x[k, t2], x[k, t3], x[k, t4]
-        a11, a12, a13, a14 = muladd(w1, x1, a11), muladd(w1, x2, a12), muladd(w1, x3, a13), muladd(w1, x4, a14)
-        a21, a22, a23, a24 = muladd(w2, x1, a21), muladd(w2, x2, a22), muladd(w2, x3, a23), muladd(w2, x4, a24)
-        a31, a32, a33, a34 = muladd(w3, x1, a31), muladd(w3, x2, a32), muladd(w3, x3, a33), muladd(w3, x4, a34)
-        a41, a42, a43, a44 = muladd(w4, x1, a41), muladd(w4, x2, a42), muladd(w4, x3, a43), muladd(w4, x4, a44)
+        a11, a12, a13, a14 = muladd(w1, x1, a11),
+        muladd(w1, x2, a12), muladd(w1, x3, a13),
+        muladd(w1, x4, a14)
+        a21, a22, a23, a24 = muladd(w2, x1, a21),
+        muladd(w2, x2, a22), muladd(w2, x3, a23),
+        muladd(w2, x4, a24)
+        a31, a32, a33, a34 = muladd(w3, x1, a31),
+        muladd(w3, x2, a32), muladd(w3, x3, a33),
+        muladd(w3, x4, a34)
+        a41, a42, a43, a44 = muladd(w4, x1, a41),
+        muladd(w4, x2, a42), muladd(w4, x3, a43),
+        muladd(w4, x4, a44)
     end
-    sums = ((a11, a12, a13, a14), (a21, a22, a23, a24), (a31, a32, a33, a34), (a41, a42, a43, a44))
+    sums = (
+        (a11, a12, a13, a14),
+        (a21, a22, a23, a24),
+        (a31, a32, a33, a34),
+        (a41, a42, a43, a44),
+    )
     @inbounds for i in eachindex(rows), j in 1:n
         y[rows[i], t + j - 1] = sums[i][j]
     end

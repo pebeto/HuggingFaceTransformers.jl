@@ -25,7 +25,9 @@ end
 function feature_pattern(mel_bins::Integer, frames::Integer)
     f = Array{Float32,3}(undef, mel_bins, frames, 1)
     for m in 0:(mel_bins - 1), t in 0:(frames - 1)
-        f[m + 1, t + 1, 1] = Float32(0.6 * sin(0.19 * m + 0.031 * t) + 0.4 * cos(0.07 * m - 0.013 * t))
+        f[m + 1, t + 1, 1] = Float32(
+            0.6 * sin(0.19 * m + 0.031 * t) + 0.4 * cos(0.07 * m - 0.013 * t)
+        )
     end
     return f
 end

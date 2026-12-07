@@ -39,7 +39,8 @@ function mel_filter_bank(
         throw(ArgumentError("min_frequency must not exceed max_frequency"))
 
     mels = range(
-        _hz_to_mel(min_frequency, mel_scale), _hz_to_mel(max_frequency, mel_scale);
+        _hz_to_mel(min_frequency, mel_scale),
+        _hz_to_mel(max_frequency, mel_scale);
         length=num_mel_filters + 2,
     )
     edges = [_mel_to_hz(m, mel_scale) for m in mels]          # filter corner frequencies
@@ -110,9 +111,17 @@ function WhisperFeatureExtractor(;
     dft_imag = [-sin(2π * k * n / n_fft) for k in 0:(n_freq - 1), n in 0:(n_fft - 1)]
     filters = mel_filter_bank(n_freq, feature_size, 0.0, 8000.0, sampling_rate)
     return WhisperFeatureExtractor(
-        feature_size, sampling_rate, hop_length, chunk_length, n_fft,
-        Float64(padding_value), chunk_length * sampling_rate, window, filters,
-        dft_real, dft_imag,
+        feature_size,
+        sampling_rate,
+        hop_length,
+        chunk_length,
+        n_fft,
+        Float64(padding_value),
+        chunk_length * sampling_rate,
+        window,
+        filters,
+        dft_real,
+        dft_imag,
     )
 end
 
@@ -170,7 +179,7 @@ function load_feature_extractor(path::AbstractString)
 
     kind = _hf_str(raw, :feature_extractor_type, "")
     kind == "WhisperFeatureExtractor" || throw(
-        ArgumentError("unsupported feature extractor `$(kind)`; only Whisper's exists"),
+        ArgumentError("unsupported feature extractor `$(kind)`; only Whisper's exists")
     )
     return WhisperFeatureExtractor(;
         feature_size=_hf_int(raw, :feature_size, 80),

@@ -31,9 +31,14 @@ mutable struct TextStreamer{O}
 end
 
 function TextStreamer(
-    tokenizer::Tokenizer, out=stdout; skip_prompt::Bool=false, skip_special_tokens::Bool=false
+    tokenizer::Tokenizer,
+    out=stdout;
+    skip_prompt::Bool=false,
+    skip_special_tokens::Bool=false,
 )
-    return TextStreamer(tokenizer, out, skip_prompt, skip_special_tokens, Int[], 0, 0, false)
+    return TextStreamer(
+        tokenizer, out, skip_prompt, skip_special_tokens, Int[], 0, 0, false
+    )
 end
 
 _emit(s::TextStreamer{<:IO}, text) = (print(s.out, text); flush(s.out))
@@ -59,8 +64,10 @@ function (s::TextStreamer)(ids::AbstractVector{<:Integer})
 end
 
 function _release!(s::TextStreamer, final::Bool)
-    done = decode(s.tokenizer, view(s.ids, (s.prefix + 1):s.read); s.skip_special_tokens)
-    text = decode(s.tokenizer, view(s.ids, (s.prefix + 1):length(s.ids)); s.skip_special_tokens)
+    done = decode(s.tokenizer, view(s.ids, (s.prefix + 1):(s.read)); s.skip_special_tokens)
+    text = decode(
+        s.tokenizer, view(s.ids, (s.prefix + 1):length(s.ids)); s.skip_special_tokens
+    )
     ncodeunits(text) > ncodeunits(done) || return nothing
     final || !_ends_mid_character(text) || return nothing
     _emit(s, String(codeunits(text)[(ncodeunits(done) + 1):end]))
@@ -85,7 +92,15 @@ function _ends_mid_character(text::AbstractString)
     for i in n:-1:max(1, n - 2)
         b = bytes[i]
         b & 0xc0 == 0x80 && continue
-        need = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1
+        need = if b >= 0xf0
+            4
+        elseif b >= 0xe0
+            3
+        elseif b >= 0xc0
+            2
+        else
+            1
+        end
         return need > n - i + 1
     end
     return false
@@ -94,7 +109,7 @@ end
 function _check_stop_strings(stop_strings, tokenizer)
     isempty(stop_strings) && return String[]
     isnothing(tokenizer) && throw(
-        ArgumentError("stop_strings needs the tokenizer: pass `tokenizer=` to generate"),
+        ArgumentError("stop_strings needs the tokenizer: pass `tokenizer=` to generate")
     )
     any(isempty, stop_strings) && throw(ArgumentError("stop_strings cannot be empty"))
     return String[String(s) for s in stop_strings]

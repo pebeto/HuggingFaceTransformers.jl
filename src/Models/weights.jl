@@ -39,7 +39,11 @@ function load_weights(path::AbstractString; mmap::Bool=true)
             )
         end
     elseif endswith(path, ".safetensors.index.json")
-        return mmap ? _mmap_sharded(path) : load_sharded_safetensors(dirname(abspath(path)); mmap=false)
+        return if mmap
+            _mmap_sharded(path)
+        else
+            load_sharded_safetensors(dirname(abspath(path)); mmap=false)
+        end
     elseif endswith(path, ".safetensors")
         return mmap ? _mmap_safetensors(path) : load_safetensors(path; mmap=false)
     else
@@ -53,9 +57,19 @@ function load_weights(path::AbstractString; mmap::Bool=true)
 end
 
 const _SAFETENSORS_DTYPES = Dict{String,DataType}(
-    "F64" => Float64, "F32" => Float32, "F16" => Float16, "BF16" => BFloat16,
-    "I64" => Int64, "I32" => Int32, "I16" => Int16, "I8" => Int8,
-    "U64" => UInt64, "U32" => UInt32, "U16" => UInt16, "U8" => UInt8, "BOOL" => Bool,
+    "F64" => Float64,
+    "F32" => Float32,
+    "F16" => Float16,
+    "BF16" => BFloat16,
+    "I64" => Int64,
+    "I32" => Int32,
+    "I16" => Int16,
+    "I8" => Int8,
+    "U64" => UInt64,
+    "U32" => UInt32,
+    "U16" => UInt16,
+    "U8" => UInt8,
+    "BOOL" => Bool,
     "F8_E4M3" => Float8E4M3,
 )
 
@@ -72,12 +86,15 @@ function _mmap_safetensors(file::AbstractString)
     for (name, info) in pairs(header)
         name === :__metadata__ && continue
         T = get(_SAFETENSORS_DTYPES, String(info.dtype), nothing)
-        isnothing(T) && throw(ArgumentError("unsupported safetensors dtype $(info.dtype) for $(name)"))
+        isnothing(T) &&
+            throw(ArgumentError("unsupported safetensors dtype $(info.dtype) for $(name)"))
         shape = Int.(collect(info.shape))
         lo, hi = Int.(collect(info.data_offsets))
         bytes = view(buf, (data_start + lo + 1):(data_start + hi))
         raw = reshape(reinterpret(T, bytes), reverse(shape)...)
-        tensors[String(name)] = PermutedDimsArray(raw, ntuple(i -> length(shape) + 1 - i, length(shape)))
+        tensors[String(name)] = PermutedDimsArray(
+            raw, ntuple(i -> length(shape) + 1 - i, length(shape))
+        )
     end
     return tensors
 end
@@ -88,7 +105,9 @@ function _mmap_sharded(index_file::AbstractString)
     shards = Dict{String,Dict{String,AbstractArray}}()
     tensors = Dict{String,AbstractArray}()
     for (name, file) in pairs(weight_map)
-        shard = get!(() -> _mmap_safetensors(joinpath(dir, String(file))), shards, String(file))
+        shard = get!(
+            () -> _mmap_safetensors(joinpath(dir, String(file))), shards, String(file)
+        )
         tensors[String(name)] = shard[String(name)]
     end
     return tensors

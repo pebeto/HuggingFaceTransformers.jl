@@ -168,7 +168,11 @@ function config_from_json(::Type{QwenConfig}, raw)
 
     # A layer slides when `use_sliding_window` is set and its index reaches
     # `max_window_layers`; newer configs spell the outcome out as `layer_types`.
-    window = _hf_bool(raw, :use_sliding_window, false) ? _hf_opt_int(raw, :sliding_window) : nothing
+    window = if _hf_bool(raw, :use_sliding_window, false)
+        _hf_opt_int(raw, :sliding_window)
+    else
+        nothing
+    end
     first_sliding = _hf_int(raw, :max_window_layers, 28)
     kinds = _hf(raw, :layer_types, nothing)
     if !isnothing(kinds)
@@ -178,7 +182,9 @@ function config_from_json(::Type{QwenConfig}, raw)
         else
             first_sliding = first(sliding) - 1
             sliding == first(sliding):layers || throw(
-                ArgumentError("sliding layers must be the trailing ones, got $(collect(kinds))"),
+                ArgumentError(
+                    "sliding layers must be the trailing ones, got $(collect(kinds))"
+                ),
             )
             window = _hf_req_int(raw, :sliding_window)
         end
@@ -212,18 +218,25 @@ function _yarn_scaling(raw)
     isnothing(params) && return nothing
     kind = _hf_str(params, :rope_type, _hf_str(params, :type, "default"))
     kind == "default" && return nothing
-    kind == "yarn" || throw(ArgumentError("RoPE scaling `$(kind)` is not implemented for this model"))
+    kind == "yarn" ||
+        throw(ArgumentError("RoPE scaling `$(kind)` is not implemented for this model"))
     factor = _hf_float(params, :factor, 1.0)
     attention = _hf_opt_float(params, :attention_factor)
-    mscale, mscale_all = _hf_opt_float(params, :mscale), _hf_opt_float(params, :mscale_all_dim)
-    if isnothing(attention) && !isnothing(mscale) && !isnothing(mscale_all) &&
-        !iszero(mscale) && !iszero(mscale_all)
+    mscale, mscale_all = _hf_opt_float(params, :mscale),
+    _hf_opt_float(params, :mscale_all_dim)
+    if isnothing(attention) &&
+        !isnothing(mscale) &&
+        !isnothing(mscale_all) &&
+        !iszero(mscale) &&
+        !iszero(mscale_all)
         get_mscale(m) = factor <= 1 ? 1.0 : 0.1 * m * log(factor) + 1.0
         attention = get_mscale(mscale) / get_mscale(mscale_all)
     end
     return YarnRopeScaling(;
         factor,
-        original_max_position_embeddings=_hf_req_int(params, :original_max_position_embeddings),
+        original_max_position_embeddings=_hf_req_int(
+            params, :original_max_position_embeddings
+        ),
         beta_fast=_hf_float(params, :beta_fast, 32.0),
         beta_slow=_hf_float(params, :beta_slow, 1.0),
         truncate=_hf_bool(params, :truncate, true),
@@ -242,7 +255,9 @@ function config_from_json(::Type{GptOssConfig}, raw)
         Symbol.(collect(kinds))
     end
     params = _hf(raw, :rope_parameters, nothing)
-    theta = _hf(raw, :rope_theta, isnothing(params) ? nothing : _hf(params, :rope_theta, nothing))
+    theta = _hf(
+        raw, :rope_theta, isnothing(params) ? nothing : _hf(params, :rope_theta, nothing)
+    )
     return GptOssConfig(;
         vocab_size=_hf_req_int(raw, :vocab_size),
         hidden_size=hidden,
@@ -276,7 +291,8 @@ function config_from_json(::Type{Qwen3_5Config}, raw)
         throw(ArgumentError("Qwen3.5 `mlp_only_layers` is not supported"))
     rope = _hf(text, :rope_parameters, Dict{Symbol,Any}())
     kind = _hf_str(rope, :rope_type, "default")
-    kind == "default" || throw(ArgumentError("RoPE `$(kind)` is not implemented for Qwen3.5"))
+    kind == "default" ||
+        throw(ArgumentError("RoPE `$(kind)` is not implemented for Qwen3.5"))
     kinds = _hf(text, :layer_types, nothing)
     interval = _hf_int(text, :full_attention_interval, 4)
     layer_types = if isnothing(kinds)
@@ -284,7 +300,8 @@ function config_from_json(::Type{Qwen3_5Config}, raw)
     else
         Symbol.(collect(kinds))
     end
-    text_only = "Qwen3_5ForCausalLM" in _hf_architectures(raw) ||
+    text_only =
+        "Qwen3_5ForCausalLM" in _hf_architectures(raw) ||
         _hf_str(raw, :model_type, "") == "qwen3_5_text"
     return Qwen3_5Config(;
         vocab_size=_hf_req_int(text, :vocab_size),
@@ -305,7 +322,9 @@ function config_from_json(::Type{Qwen3_5Config}, raw)
         rms_norm_eps=_hf_float(text, :rms_norm_eps, 1.0e-6),
         attn_output_gate=_hf_bool(text, :attn_output_gate, true),
         attention_bias=_hf_bool(text, :attention_bias, false),
-        tie_word_embeddings=_hf_bool(text, :tie_word_embeddings, _hf_bool(raw, :tie_word_embeddings, false)),
+        tie_word_embeddings=_hf_bool(
+            text, :tie_word_embeddings, _hf_bool(raw, :tie_word_embeddings, false)
+        ),
         layer_types,
         hf_prefix=text_only ? "model" : "model.language_model",
     )
@@ -444,8 +463,7 @@ function config_from_json(::Type{BertConfig}, raw)
         num_attention_heads=_hf_req_int(raw, :num_attention_heads),
         # RoBERTa reserves the first two position slots for padding, so the
         # usable table is shorter than the stated maximum.
-        max_position_embeddings=_hf_req_int(raw, :max_position_embeddings) -
-                                flavor.offset,
+        max_position_embeddings=_hf_req_int(raw, :max_position_embeddings) - flavor.offset,
         type_vocab_size=_hf_int(raw, :type_vocab_size, 2),
         layer_norm_eps=_hf_float(raw, :layer_norm_eps, 1.0e-12),
         pad_token_id=_hf_int(raw, :pad_token_id, 0),
@@ -471,7 +489,9 @@ function config_from_json(::Type{NomicBertConfig}, raw)
     return NomicBertConfig(;
         vocab_size=_hf_int(raw, :vocab_size, 30528),
         hidden_size=hidden,
-        intermediate_size=_hf_int(raw, :n_inner, _hf_int(raw, :intermediate_size, 4 * hidden)),
+        intermediate_size=_hf_int(
+            raw, :n_inner, _hf_int(raw, :intermediate_size, 4 * hidden)
+        ),
         num_hidden_layers=_hf_int(raw, :n_layer, _hf_int(raw, :num_hidden_layers, 12)),
         num_attention_heads=heads,
         head_dim=_hf_int(raw, :head_dim, hidden ÷ heads),
@@ -568,10 +588,16 @@ function config_from_json(::Type{SiglipConfig}, raw)
     vision = _hf(raw, :vision_config, nothing)
     text = _hf(raw, :text_config, nothing)
     return SiglipConfig(;
-        vision=isnothing(vision) ? SiglipVisionConfig() :
-               config_from_json(SiglipVisionConfig, vision),
-        text=isnothing(text) ? SiglipTextConfig() :
-             config_from_json(SiglipTextConfig, text),
+        vision=if isnothing(vision)
+            SiglipVisionConfig()
+        else
+            config_from_json(SiglipVisionConfig, vision)
+        end,
+        text=if isnothing(text)
+            SiglipTextConfig()
+        else
+            config_from_json(SiglipTextConfig, text)
+        end,
     )
 end
 
@@ -660,8 +686,7 @@ function _resolve_architecture(raw)
     haskey(_MODEL_TYPE_FALLBACK, model_type) && return _MODEL_TYPE_FALLBACK[model_type]
 
     stated = _hf_architectures(raw)
-    described = isempty(stated) ? "model_type `$(model_type)`" :
-                "architectures $(stated)"
+    described = isempty(stated) ? "model_type `$(model_type)`" : "architectures $(stated)"
     throw(
         ArgumentError(
             "unsupported checkpoint: $(described). Supported architectures are " *
@@ -695,7 +720,9 @@ and load in one call.
 function load_pretrained(dir::AbstractString; kwargs...)
     raw = read_config(dir)
     config_type, model_type = AUTO_ARCHITECTURES[_resolve_architecture(raw)]
-    return _build_and_load(model_type, config_from_json(config_type, raw), load_weights(dir); kwargs...)
+    return _build_and_load(
+        model_type, config_from_json(config_type, raw), load_weights(dir); kwargs...
+    )
 end
 
 # Most models are built and then filled. gpt-oss builds itself from the weights

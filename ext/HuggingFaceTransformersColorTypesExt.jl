@@ -9,7 +9,16 @@ module HuggingFaceTransformersColorTypesExt
 
 using HuggingFaceTransformers.Models: ImageProcessor
 using ColorTypes:
-    Colorant, AbstractRGB, AbstractGray, TransparentColor, red, green, blue, gray, alpha, color
+    Colorant,
+    AbstractRGB,
+    AbstractGray,
+    TransparentColor,
+    red,
+    green,
+    blue,
+    gray,
+    alpha,
+    color
 
 # An 8-bit channel round-trips exactly: N0f8 stores k/255, and scaling back by
 # 255 lands within an ulp of k.

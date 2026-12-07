@@ -101,7 +101,9 @@ function _rotary_order(n_out::Integer, heads::Integer)
 end
 
 # Undo the reordering on GGML's (in, out) layout.
-_unpermute_rotary(w::AbstractMatrix, heads::Integer) = w[:, _rotary_order(size(w, 2), heads)]
+function _unpermute_rotary(w::AbstractMatrix, heads::Integer)
+    return w[:, _rotary_order(size(w, 2), heads)]
+end
 
 # GGUF stores these floats as Float32. Their shortest decimal form is the value
 # the HF config held: `1f-6` reads back as `1e-6`, not `9.99999997e-7`.
@@ -117,7 +119,7 @@ function _gguf_config(idx::GGUF._GGUFIndex, arch::AbstractString)
         v = get_meta(key)
         isnothing(v) && throw(ArgumentError("GGUF metadata is missing `$(arch).$(key)`"))
         v isa AbstractVector && throw(
-            ArgumentError("`$(arch).$(key)` varies per layer, which is not supported"),
+            ArgumentError("`$(arch).$(key)` varies per layer, which is not supported")
         )
         return v
     end
@@ -125,9 +127,13 @@ function _gguf_config(idx::GGUF._GGUFIndex, arch::AbstractString)
     scaling = get_meta("rope.scaling.type", "none")
     scaling == "none" ||
         throw(ArgumentError("GGUF RoPE scaling `$(scaling)` is not supported yet"))
-    arch == "llama" || !haskey(idx.tensors, "rope_freqs.weight") || throw(
-        ArgumentError("per-dimension RoPE factors are supported for the llama architecture only"),
-    )
+    arch == "llama" ||
+        !haskey(idx.tensors, "rope_freqs.weight") ||
+        throw(
+            ArgumentError(
+                "per-dimension RoPE factors are supported for the llama architecture only"
+            ),
+        )
 
     heads = Int(required("attention.head_count"))
     hidden = Int(required("embedding_length"))
@@ -155,7 +161,8 @@ function _gguf_config(idx::GGUF._GGUFIndex, arch::AbstractString)
         raw[:final_logit_softcapping] = _gguf_float(get_meta("final_logit_softcapping"))
         # GGUF does not carry it; llama.cpp scales by the head size except on the
         # 27B, whose 32 heads of 128 use hidden_size ÷ heads instead.
-        raw[:query_pre_attn_scalar] = hidden == 4608 && heads == 32 ? hidden ÷ heads : head_dim
+        raw[:query_pre_attn_scalar] =
+            hidden == 4608 && heads == 32 ? hidden ÷ heads : head_dim
     end
     return raw
 end
@@ -175,7 +182,9 @@ function _gguf_matrix(idx::GGUF._GGUFIndex, name::AbstractString)
     n_in, n_out = info.dims
     per_block, block_bytes = GGUF._block(info.type)
     nbytes = n_out * (n_in ÷ per_block) * block_bytes
-    return GGUFMatrix(info.type, view(idx.buf, (info.offset + 1):(info.offset + nbytes)), n_out, n_in)
+    return GGUFMatrix(
+        info.type, view(idx.buf, (info.offset + 1):(info.offset + nbytes)), n_out, n_in
+    )
 end
 
 # Build the model around placeholders, then put every weight in by its path: each
@@ -186,8 +195,9 @@ function _load_gguf_packed(model_type, cfg, weights::GGUFWeights, mapping)
     leaves = IdDict{Any,Any}()
     paths = Dict{Tuple,Any}()
     missing_keys = setdiff(keys(mapping), keys(names))
-    isempty(missing_keys) ||
-        throw(ArgumentError("GGUF file is missing tensors for $(sort(collect(missing_keys)))"))
+    isempty(missing_keys) || throw(
+        ArgumentError("GGUF file is missing tensors for $(sort(collect(missing_keys)))")
+    )
     for (key, (path, transform)) in mapping
         name = names[key]
         paths[path] = if length(idx.tensors[name].dims) == 2
@@ -211,8 +221,9 @@ function _load_gguf_packed(model_type, cfg, weights::GGUFWeights, mapping)
         path = Tuple(kp.keys)
         haskey(paths, path) || return x
         w = paths[path]
-        size(w) == size(x) ||
-            throw(DimensionMismatch("$(join(path, '.')): model $(size(x)) vs file $(size(w))"))
+        size(w) == size(x) || throw(
+            DimensionMismatch("$(join(path, '.')): model $(size(x)) vs file $(size(w))"),
+        )
         return w
     end
     unfilled = String[]
@@ -272,9 +283,14 @@ function load_gguf_model(path::AbstractString; packed::Bool=true)
 
     config_type, model_type = AUTO_ARCHITECTURES[_GGUF_ARCHITECTURES[arch]]
     cfg = config_from_json(config_type, raw)
-    weights = GGUFWeights(idx, names, arch, raw[:num_attention_heads], raw[:num_key_value_heads])
-    lm = packed ? _load_gguf_packed(model_type, cfg, weights, _state_dict_map(model_type, cfg)) :
+    weights = GGUFWeights(
+        idx, names, arch, raw[:num_attention_heads], raw[:num_key_value_heads]
+    )
+    lm = if packed
+        _load_gguf_packed(model_type, cfg, weights, _state_dict_map(model_type, cfg))
+    else
         _build_and_load(model_type, cfg, weights)
+    end
     haskey(idx.tensors, "rope_freqs.weight") || return lm
     return _scale_rope(lm, vec(GGUF._tensor(idx, "rope_freqs.weight")))
 end
@@ -285,7 +301,9 @@ end
 function _scale_rope(lm, factors::AbstractVector)
     return Functors.fmap(lm; exclude=x -> x isa RoPE) do rope
         length(rope.inv_freq) == length(factors) || throw(
-            DimensionMismatch("$(length(factors)) RoPE factors for $(length(rope.inv_freq)) frequencies"),
+            DimensionMismatch(
+                "$(length(factors)) RoPE factors for $(length(rope.inv_freq)) frequencies",
+            ),
         )
         RoPE(Float32.(rope.inv_freq ./ factors), rope.rotary_dim, rope.attention_scaling)
     end

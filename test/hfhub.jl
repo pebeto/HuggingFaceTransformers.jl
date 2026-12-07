@@ -72,9 +72,13 @@ end
         # must neither need nor attempt write access.
         chmod(snap, 0o555)
         try
-            @test withenv(() -> HFHub.snapshot_download("org/tiny"; cache_dir=cache),
-                "HF_HUB_OFFLINE" => "1") == snap
-            @test HFHub.snapshot_download("org/tiny"; cache_dir=cache, local_files_only=true) == snap
+            @test withenv(
+                () -> HFHub.snapshot_download("org/tiny"; cache_dir=cache),
+                "HF_HUB_OFFLINE" => "1",
+            ) == snap
+            @test HFHub.snapshot_download(
+                "org/tiny"; cache_dir=cache, local_files_only=true
+            ) == snap
             @test_throws KeyError HFHub.download_file(
                 "org/tiny", "tokenizer.json"; cache_dir=cache, local_files_only=true
             )

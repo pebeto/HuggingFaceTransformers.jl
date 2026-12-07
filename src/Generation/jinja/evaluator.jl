@@ -103,14 +103,17 @@ end
 # HF's `tojson` is Python's `json.dumps` with its defaults: ", " and ": " between
 # items, non-ASCII kept as is, keys in the order the mapping holds them. With
 # `indent`, one item per line and no space after the commas.
-_py_json(x, indent::Union{Nothing,Integer}=nothing) =
-    sprint(io -> _write_py_json(io, x, isnothing(indent) ? nothing : Int(indent), 0))
+function _py_json(x, indent::Union{Nothing,Integer}=nothing)
+    return sprint(io -> _write_py_json(io, x, isnothing(indent) ? nothing : Int(indent), 0))
+end
 
 _write_py_json(io::IO, ::Nothing, _, _) = print(io, "null")
 _write_py_json(io::IO, b::Bool, _, _) = print(io, b ? "true" : "false")
 _write_py_json(io::IO, n::Integer, _, _) = print(io, n)
 _write_py_json(io::IO, x::AbstractFloat, _, _) = print(io, _py_float(x))
-_write_py_json(io::IO, s::Union{AbstractString,Symbol}, _, _) = _write_py_string(io, String(s))
+function _write_py_json(io::IO, s::Union{AbstractString,Symbol}, _, _)
+    return _write_py_string(io, String(s))
+end
 function _write_py_json(io::IO, d::Union{AbstractDict,NamedTuple}, indent, level)
     return _write_py_items(io, collect(pairs(d)), '{', '}', indent, level) do (k, v)
         _write_py_string(io, k isa Union{AbstractString,Symbol} ? String(k) : _stringify(k))
@@ -123,9 +126,12 @@ function _write_py_json(io::IO, v::Union{AbstractVector,Tuple}, indent, level)
         _write_py_json(io, item, indent, level + 1)
     end
 end
-_write_py_json(::IO, ::Undefined, _, _) =
+function _write_py_json(::IO, ::Undefined, _, _)
     throw(ArgumentError("cannot serialize an undefined value to JSON"))
-_write_py_json(::IO, x, _, _) = throw(ArgumentError("cannot serialize $(typeof(x)) to JSON"))
+end
+function _write_py_json(::IO, x, _, _)
+    throw(ArgumentError("cannot serialize $(typeof(x)) to JSON"))
+end
 
 function _write_py_items(write_item, io::IO, items, open::Char, close::Char, indent, level)
     isempty(items) && return print(io, open, close)
@@ -143,8 +149,13 @@ function _write_py_items(write_item, io::IO, items, open::Char, close::Char, ind
 end
 
 const _PY_JSON_ESCAPES = Dict(
-    '"' => "\\\"", '\\' => "\\\\", '\n' => "\\n", '\r' => "\\r", '\t' => "\\t",
-    '\b' => "\\b", '\f' => "\\f",
+    '"' => "\\\"",
+    '\\' => "\\\\",
+    '\n' => "\\n",
+    '\r' => "\\r",
+    '\t' => "\\t",
+    '\b' => "\\b",
+    '\f' => "\\f",
 )
 function _write_py_string(io::IO, s::String)
     print(io, '"')
@@ -208,7 +219,9 @@ function _slice_range(n::Int, start, stop, step)
     hi = isnothing(stop) ? -1 : clamp(wrap(stop), -1, n - 1)
     return (lo + 1):st:(hi + 2)
 end
-_slice(obj::AbstractVector, start, stop, step) = obj[_slice_range(length(obj), start, stop, step)]
+function _slice(obj::AbstractVector, start, stop, step)
+    return obj[_slice_range(length(obj), start, stop, step)]
+end
 function _slice(obj::AbstractString, start, stop, step)
     chars = collect(obj)
     return String(chars[_slice_range(length(chars), start, stop, step)])
@@ -270,7 +283,8 @@ function _apply_filter(name::AbstractString, value, args=Any[], kwargs=Dict{Stri
         return join((_stringify(x) for x in value), _stringify(sep))
     elseif name == "default" || name == "d"
         fallback = isempty(args) ? "" : args[1]
-        falsy_too = length(args) >= 2 ? _truthy(args[2]) : _truthy(get(kwargs, "boolean", false))
+        falsy_too =
+            length(args) >= 2 ? _truthy(args[2]) : _truthy(get(kwargs, "boolean", false))
         return value isa Undefined || (falsy_too && !_truthy(value)) ? fallback : value
     elseif name == "upper"
         return uppercase(_stringify(value))
@@ -379,7 +393,9 @@ function eval_expr(e::CallExpr, ctx::AbstractDict)
     # templates rely on that to pin `strftime_now` in tests.
     target = get(ctx, e.func, nothing)
     if target isa TemplateMacro
-        return _call_macro(target, args, Dict{String,Any}(k => eval_expr(v, ctx) for (k, v) in e.kwargs))
+        return _call_macro(
+            target, args, Dict{String,Any}(k => eval_expr(v, ctx) for (k, v) in e.kwargs)
+        )
     elseif target isa Function
         return target(args...; (Symbol(k) => eval_expr(v, ctx) for (k, v) in e.kwargs)...)
     end
@@ -390,7 +406,8 @@ function eval_expr(e::CallExpr, ctx::AbstractDict)
     elseif e.func == "namespace"
         attrs = Dict{String,Any}(k => eval_expr(v, ctx) for (k, v) in e.kwargs)
         for arg in args
-            arg isa AbstractDict || throw(ArgumentError("namespace takes keywords or a mapping"))
+            arg isa AbstractDict ||
+                throw(ArgumentError("namespace takes keywords or a mapping"))
             for (k, v) in pairs(arg)
                 attrs[String(k)] = v
             end
@@ -402,7 +419,11 @@ end
 
 # Python's `strip(chars)` removes any of `chars`; with no argument, whitespace.
 function _py_strip(f, s::AbstractString, args)
-    isempty(args) || isnothing(args[1]) ? String(f(s)) : String(f(s, collect(String(args[1]))))
+    return if isempty(args) || isnothing(args[1])
+        String(f(s))
+    else
+        String(f(s, collect(String(args[1]))))
+    end
 end
 
 # The Python methods chat templates call on strings and dicts.
@@ -447,11 +468,15 @@ function _call_method(obj::Union{AbstractDict,Namespace}, name::String, args)
     end
     throw(ArgumentError("unsupported mapping method: $(name)"))
 end
-_call_method(::Undefined, name::String, _) =
+function _call_method(::Undefined, name::String, _)
     throw(ArgumentError("cannot call `$(name)` on an undefined value"))
-_call_method(obj, name::String, _) =
+end
+function _call_method(obj, name::String, _)
     throw(ArgumentError("unsupported method `$(name)` on $(typeof(obj))"))
+end
 
 function eval_expr(e::MethodCallExpr, ctx::AbstractDict)
-    return _call_method(eval_expr(e.obj, ctx), e.name, Any[eval_expr(a, ctx) for a in e.args])
+    return _call_method(
+        eval_expr(e.obj, ctx), e.name, Any[eval_expr(a, ctx) for a in e.args]
+    )
 end

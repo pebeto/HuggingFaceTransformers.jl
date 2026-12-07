@@ -32,8 +32,7 @@ elseif GPU_BACKEND == "amdgpu"
     ROCArray, ROCArray, "AMDGPU"
 elseif GPU_BACKEND == "metal"
     using Metal
-    Metal.functional() ||
-        error("HFT_GPU_BACKEND=metal but Metal.functional() is false")
+    Metal.functional() || error("HFT_GPU_BACKEND=metal but Metal.functional() is false")
     Metal.allowscalar(false)
     MtlArray, MtlArray, "Metal"
 else

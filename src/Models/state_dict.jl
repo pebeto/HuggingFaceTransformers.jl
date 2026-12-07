@@ -76,7 +76,9 @@ end
 
 # Lazy checkpoint views are permutations of the file's bytes; `permutedims!`
 # copies them blockwise, several times faster than element by element.
-function _copy_weight!(dst::AbstractArray, src::PermutedDimsArray{<:Any,N,perm}) where {N,perm}
+function _copy_weight!(
+    dst::AbstractArray, src::PermutedDimsArray{<:Any,N,perm}
+) where {N,perm}
     return permutedims!(dst, parent(src), perm)
 end
 _copy_weight!(dst::AbstractArray, src::AbstractArray) = copyto!(dst, src)

@@ -285,10 +285,15 @@ Base.@kwdef struct YarnRopeScaling
 end
 
 function _yarn_inv_freq(dim::Int, base::Real, y::YarnRopeScaling)
-    attention = something(y.attention_factor, y.factor <= 1 ? 1.0 : 0.1 * log(y.factor) + 1.0)
+    attention = something(
+        y.attention_factor, y.factor <= 1 ? 1.0 : 0.1 * log(y.factor) + 1.0
+    )
     # The dimension at which a frequency completes `rotations` turns over the
     # original context.
-    correction(rotations) = dim * log(y.original_max_position_embeddings / (rotations * 2π)) / (2 * log(base))
+    function correction(rotations)
+        return dim * log(y.original_max_position_embeddings / (rotations * 2π)) /
+               (2 * log(base))
+    end
     low, high = correction(y.beta_fast), correction(y.beta_slow)
     if y.truncate
         low, high = floor(low), ceil(high)
@@ -329,7 +334,9 @@ function RoPE(
     if !isnothing(yarn)
         rdim = isnothing(rotary_dim) ? Int(dim) : Int(rotary_dim)
         inv_freq, attention = _yarn_inv_freq(rdim, base, yarn)
-        return RoPE(Float32.(inv_freq), isnothing(rotary_dim) ? nothing : rdim, Float32(attention))
+        return RoPE(
+            Float32.(inv_freq), isnothing(rotary_dim) ? nothing : rdim, Float32(attention)
+        )
     end
     # Compute inv_freq against the rotated portion only — partial RoPE
     # keeps the unrotated tail unchanged, so its frequencies don't matter.
@@ -409,7 +416,9 @@ _scale_rotated(x, s::Float32) = isone(s) ? x : x .* s
 function (m::RoPE)(x::AbstractArray, position_ids::AbstractVector)
     # Full rotation path: either rotary_dim is unset, or it equals head_dim.
     if isnothing(m.rotary_dim) || m.rotary_dim == size(x, 1)
-        return _scale_rotated(_rope_rotate(m.inv_freq, x, position_ids), m.attention_scaling)
+        return _scale_rotated(
+            _rope_rotate(m.inv_freq, x, position_ids), m.attention_scaling
+        )
     end
 
     # Partial RoPE (GPT-NeoX / Pythia): rotate the first rotary_dim
@@ -417,7 +426,9 @@ function (m::RoPE)(x::AbstractArray, position_ids::AbstractVector)
     rdim = m.rotary_dim
     x_rot = copy(selectdim(x, 1, 1:rdim))            # copy, not Array: stay on-device
     x_pass = copy(selectdim(x, 1, (rdim + 1):size(x, 1)))
-    rotated = _scale_rotated(_rope_rotate(m.inv_freq, x_rot, position_ids), m.attention_scaling)
+    rotated = _scale_rotated(
+        _rope_rotate(m.inv_freq, x_rot, position_ids), m.attention_scaling
+    )
     return cat(rotated, x_pass; dims=1)
 end
 
@@ -780,7 +791,9 @@ function sdpa(
     drop=nothing,
     sinks=nothing,
 )
-    return _sdpa_materialized(q, k_t, v; scale=scale, softcap=softcap, drop=drop, sinks=sinks)
+    return _sdpa_materialized(
+        q, k_t, v; scale=scale, softcap=softcap, drop=drop, sinks=sinks
+    )
 end
 
 # Softmax over each score row plus one extra logit per slice: an attention sink
@@ -815,7 +828,11 @@ function _sdpa_materialized(q, k_t, v; scale, softcap, drop, sinks=nothing)
         end
         scores = scores .+ bias
     end
-    probs = isnothing(sinks) ? NNlib.softmax(scores; dims=2) : _softmax_with_sinks(scores, sinks)
+    probs = if isnothing(sinks)
+        NNlib.softmax(scores; dims=2)
+    else
+        _softmax_with_sinks(scores, sinks)
+    end
     return batched_mul(probs, v)
 end
 
@@ -869,8 +886,11 @@ function flash_sdpa(
             s = cap_T .* tanh.(s ./ cap_T)
         end
         if !isnothing(drop)
-            dblk = ndims(drop) == 2 ? reshape(drop[:, kv0:kv1], sq, blk, 1) :
-                   drop[:, kv0:kv1, :]
+            dblk = if ndims(drop) == 2
+                reshape(drop[:, kv0:kv1], sq, blk, 1)
+            else
+                drop[:, kv0:kv1, :]
+            end
             s = ifelse.(dblk, T(-Inf), s)
         end
 
@@ -1046,18 +1066,40 @@ Assemble a `GQA` from projections built elsewhere, such as packed weights read
 straight from a checkpoint.
 """
 function GQA(
-    wq::Linear, wk::Linear, wv::Linear, wo::Linear, rope::Union{Nothing,RoPE};
-    num_heads_q::Integer, num_heads_k::Integer, head_dim::Integer,
-    window_size::Union{Nothing,Integer}=nothing, softcap::Union{Nothing,Real}=nothing,
-    query_scale::Union{Nothing,Real}=nothing, causal::Bool=true,
-    q_norm=nothing, k_norm=nothing, sinks=nothing, output_gate::Bool=false,
+    wq::Linear,
+    wk::Linear,
+    wv::Linear,
+    wo::Linear,
+    rope::Union{Nothing,RoPE};
+    num_heads_q::Integer,
+    num_heads_k::Integer,
+    head_dim::Integer,
+    window_size::Union{Nothing,Integer}=nothing,
+    softcap::Union{Nothing,Real}=nothing,
+    query_scale::Union{Nothing,Real}=nothing,
+    causal::Bool=true,
+    q_norm=nothing,
+    k_norm=nothing,
+    sinks=nothing,
+    output_gate::Bool=false,
 )
     return GQA(
-        wq, wk, wv, wo, rope, Int(num_heads_q), Int(num_heads_k), Int(head_dim),
+        wq,
+        wk,
+        wv,
+        wo,
+        rope,
+        Int(num_heads_q),
+        Int(num_heads_k),
+        Int(head_dim),
         isnothing(window_size) ? nothing : Int(window_size),
         isnothing(softcap) ? nothing : Float32(softcap),
         isnothing(query_scale) ? nothing : Float32(query_scale),
-        causal, q_norm, k_norm, sinks, output_gate,
+        causal,
+        q_norm,
+        k_norm,
+        sinks,
+        output_gate,
     )
 end
 
@@ -1077,11 +1119,16 @@ function _repeat_heads(x::AbstractArray{<:Any,4}, group::Integer)
     a, b, kv_heads, batch = size(x)
     group == 1 && return reshape(x, a, b, kv_heads * batch)
     ones_ = @ignore_derivatives fill!(similar(x, 1, 1, Int(group), 1, 1), one(eltype(x)))
-    return reshape(reshape(x, a, b, 1, kv_heads, batch) .* ones_, a, b, group * kv_heads * batch)
+    return reshape(
+        reshape(x, a, b, 1, kv_heads, batch) .* ones_, a, b, group * kv_heads * batch
+    )
 end
 
 function (m::GQA)(
-    x::AbstractArray; cache=nothing, step=nothing, position_ids=nothing,
+    x::AbstractArray;
+    cache=nothing,
+    step=nothing,
+    position_ids=nothing,
     padding_mask=nothing,
 )
     if !isnothing(cache) && isnothing(step)
@@ -1154,7 +1201,10 @@ function (m::GQA)(
     # than repeating first; with a long cache this is most of a decode step.
     group_size = m.num_heads_q ÷ m.num_heads_k
     q_flat = reshape(
-        permutedims(q_rotated, (3, 1, 2, 4)), seq_len, m.head_dim, m.num_heads_q * batch_size
+        permutedims(q_rotated, (3, 1, 2, 4)),
+        seq_len,
+        m.head_dim,
+        m.num_heads_q * batch_size,
     )
     k_flat_t = _repeat_heads(permutedims(k_full, (1, 3, 2, 4)), group_size)
     v_flat = _repeat_heads(permutedims(v_full, (3, 1, 2, 4)), group_size)
@@ -1182,7 +1232,9 @@ function (m::GQA)(
             ]
         elseif has_window   # bidirectional + sliding (rare combo)
             w = m.window_size
-            Bool[abs(position_ids[i] - key_pos[j]) >= w for i in 1:seq_len, j in 1:seq_len_kv]
+            Bool[
+                abs(position_ids[i] - key_pos[j]) >= w for i in 1:seq_len, j in 1:seq_len_kv
+            ]
         else                # causal only
             Bool[key_pos[j] > position_ids[i] for i in 1:seq_len, j in 1:seq_len_kv]
         end
