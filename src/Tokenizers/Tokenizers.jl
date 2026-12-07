@@ -2,13 +2,14 @@
     HuggingFaceTransformers.Tokenizers
 
 Generic tokenizers driven by HuggingFace's `tokenizer.json` schema, covering
-BPE (byte-level or with byte fallback) and WordPiece. The tokenizer a GGUF file
-carries loads too. There are no per-model
-tokenizer subclasses: [`load_tokenizer`](@ref) is the single public entry point
+BPE (byte-level or with byte fallback), SentencePiece Unigram, and WordPiece. The
+tokenizer a GGUF file carries loads too. There are no per-model tokenizer
+subclasses: [`load_tokenizer`](@ref) is the single public entry point
 for the vast majority of models.
 """
 module Tokenizers
 
+using Base64: base64decode
 using JSON3
 using ..GGUF: GGUF
 
@@ -129,9 +130,9 @@ end
     Tokenizer{M}
 
 A loaded HuggingFace tokenizer. `M` is the segmentation model: `BPEModel`
-(GPT-2, Llama, Mistral, Qwen, Phi-3, NeoX, RoBERTa, and every GGUF tokenizer),
-`UnigramModel` (SentencePiece unigram), or `WordPieceModel` (BERT and its
-descendants).
+(GPT-2, Llama, Mistral, Qwen, Phi-3, Gemma, NeoX, RoBERTa, and every GGUF
+tokenizer), `UnigramModel` (SentencePiece unigram checkpoints such as T5, XLM-R
+and SigLIP), or `WordPieceModel` (BERT and its descendants).
 """
 struct Tokenizer{M}
     model::M
@@ -208,12 +209,12 @@ function _parse_model(m::JSON3.Object)
         )
     elseif typ == "Unigram"
         vocab_raw = m[:vocab]::JSON3.Array
-        vocab = Tuple{String,Float32}[]
+        vocab = Tuple{String,Float64}[]
         for entry in vocab_raw
             arr = entry::JSON3.Array
             length(arr) == 2 ||
                 throw(ArgumentError("Unigram vocab entry must be [token, score]: $(arr)"))
-            push!(vocab, (String(arr[1]::AbstractString), Float32(arr[2]::Real)))
+            push!(vocab, (String(arr[1]::AbstractString), Float64(arr[2]::Real)))
         end
         unk_id_raw = get(m, :unk_id, nothing)
         unk_id = unk_id_raw isa Integer ? Int(unk_id_raw) : nothing
@@ -277,27 +278,41 @@ function _parse_normalizer(n::Union{Nothing,JSON3.Object})
     elseif typ == "Prepend"
         return PrependNormalizer(String(n[:prepend]::AbstractString))
     elseif typ == "Replace"
-        pattern = n[:pattern]
-        # `pattern` is either {"String": "..."} or {"Regex": "..."}; only the
-        # literal form appears in the checkpoints we support.
-        haskey(pattern, :String) || throw(
-            ArgumentError("only literal `Replace` patterns are supported, got $(pattern)"),
-        )
-        return ReplaceNormalizer(
-            String(pattern[:String]::AbstractString), String(n[:content]::AbstractString)
-        )
+        return ReplaceNormalizer(_parse_pattern(n[:pattern]), String(n[:content]::AbstractString))
     elseif typ in ("NFC", "NFD", "NFKC", "NFKD")
         return UnicodeNormalizer(Symbol(typ))  # Unicode.normalize wants :NFC, not :nfc
     elseif typ == "Lowercase"
         return LowercaseNormalizer()
-    elseif typ in ("Nmt", "StripAccents", "Strip", "Precompiled")
-        # Present in some SentencePiece exports and a no-op for the inputs we
-        # handle; named explicitly so a genuinely unknown type still raises.
-        return IdentityNormalizer()
+    elseif typ == "Strip"
+        return StripNormalizer(_json_bool(n, :strip_left, true), _json_bool(n, :strip_right, true))
+    elseif typ == "StripAccents"
+        return StripAccentsNormalizer()
+    elseif typ == "Nmt"
+        return NmtNormalizer()
+    elseif typ == "Precompiled"
+        charsmap = get(n, :precompiled_charsmap, nothing)
+        # An empty map normalizes nothing, which is how HF reads it too.
+        charsmap isa AbstractString && !isempty(charsmap) || return IdentityNormalizer()
+        return PrecompiledNormalizer(base64decode(charsmap))
     end
 
     # Falling back to identity here would silently change the tokenization.
     throw(ArgumentError("unsupported normalizer type: $(typ)"))
+end
+
+const _SPLIT_BEHAVIORS = Dict(
+    "Isolated" => :isolated,
+    "Removed" => :removed,
+    "MergedWithPrevious" => :merged_with_previous,
+    "MergedWithNext" => :merged_with_next,
+    "Contiguous" => :contiguous,
+)
+
+# A `tokenizer.json` pattern: {"String": "..."} is literal, {"Regex": "..."} a regex.
+function _parse_pattern(pattern)
+    haskey(pattern, :String) && return String(pattern[:String]::AbstractString)
+    haskey(pattern, :Regex) && return Regex(String(pattern[:Regex]::AbstractString))
+    throw(ArgumentError("unknown pattern $(pattern)"))
 end
 
 function _parse_pre_tokenizer(p::JSON3.Object)
@@ -315,23 +330,16 @@ function _parse_pre_tokenizer(p::JSON3.Object)
             Bool(get(p, :use_regex, true)::Bool),
         )
     elseif typ == "Split"
-        pat = p[:pattern]::JSON3.Object
-        haskey(pat, :Regex) ||
-            throw(ArgumentError("Split pretokenizer requires a Regex pattern: $(pat)"))
-        regex_str = String(pat[:Regex]::AbstractString)
-        behavior_str = String(p[:behavior]::AbstractString)
-        behavior = if behavior_str == "Isolated"
-            :isolated
-        elseif behavior_str == "Removed"
-            :removed
-        else
-            throw(
-                ArgumentError(
-                    "Split pretokenizer with unsupported behavior: $(behavior_str)"
-                ),
-            )
-        end
-        return SplitPreTokenizer(Regex(regex_str), behavior)
+        pattern = _parse_pattern(p[:pattern])
+        regex = pattern isa Regex ? pattern : _literal_regex(pattern)
+        behavior = get(_SPLIT_BEHAVIORS, String(p[:behavior]::AbstractString), nothing)
+        isnothing(behavior) &&
+            throw(ArgumentError("Split pretokenizer with unsupported behavior: $(p[:behavior])"))
+        return SplitPreTokenizer(regex, behavior, _json_bool(p, :invert, false))
+    elseif typ == "WhitespaceSplit"
+        return WhitespaceSplitPreTokenizer()
+    elseif typ == "Whitespace"
+        return SplitPreTokenizer(r"\w+|[^\w\s]+", :removed, true)
     elseif typ == "Metaspace"
         replacement = String(get(p, :replacement, "▁")::AbstractString)
         scheme_raw = get(p, :prepend_scheme, "always")
@@ -351,7 +359,7 @@ function _parse_pre_tokenizer(p::JSON3.Object)
         else
             Bool(get(p, :add_prefix_space, true)::Bool) ? :always : :never
         end
-        return MetaspacePreTokenizer(replacement, scheme)
+        return MetaspacePreTokenizer(replacement, scheme, _json_bool(p, :split, true))
     elseif typ == "BertPreTokenizer"
         return BertPreTokenizer()
     elseif typ == "Digits"
@@ -392,10 +400,11 @@ function _parse_decoder(d::JSON3.Object)
             Int(get(d, :stop, 0)::Integer),
         )
     elseif typ == "Metaspace"
-        # Some HF tokenizer JSONs also list Metaspace as a decoder; treat it
-        # as Replace(replacement → " ").
         replacement = String(get(d, :replacement, "▁")::AbstractString)
-        return ReplaceDecoder(replacement, " ")
+        scheme = get(d, :prepend_scheme, nothing)
+        strip_first = scheme isa AbstractString ? scheme != "never" :
+            _json_bool(d, :add_prefix_space, true)
+        return MetaspaceDecoder(replacement, strip_first)
     elseif typ == "WordPiece"
         return WordPieceDecoder(
             String(get(d, :prefix, "##")::AbstractString),
@@ -415,7 +424,9 @@ a directory containing one.
 Supported:
 
 - BPE, byte-level for the GPT-2, Llama 3, Qwen and RoBERTa family, or with
-  byte fallback for Llama 2, Mistral and Phi-3.
+  byte fallback for Llama 2, Mistral, Phi-3 and Gemma.
+- Unigram, for SentencePiece unigram checkpoints such as T5, XLM-R, ALBERT and
+  SigLIP, including their precompiled normalization rules.
 - WordPiece with `BertNormalizer`, for BERT and its descendants.
 
 Checkpoints that ship only a `vocab.txt` load through

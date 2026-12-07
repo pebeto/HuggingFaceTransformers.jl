@@ -1,0 +1,257 @@
+{
+  "repo_id": "google/siglip-base-patch16-224",
+  "tokenizer_family": "unigram",
+  "samples": [
+    {
+      "text": "Hello, world!",
+      "ids": [
+        14647,
+        459
+      ],
+      "decoded": "hello world"
+    },
+    {
+      "text": "The quick brown fox jumps over the lazy dog.",
+      "ids": [
+        260,
+        1476,
+        3033,
+        262,
+        13220,
+        3535,
+        264,
+        363,
+        260,
+        12105,
+        1571
+      ],
+      "decoded": "the quick brown fox jumps over the lazy dog"
+    },
+    {
+      "text": "1+2=3 and π ≈ 3.14159",
+      "ids": [
+        17061,
+        263,
+        262,
+        210,
+        131,
+        262,
+        229,
+        140,
+        139,
+        455,
+        3211,
+        24605
+      ],
+      "decoded": "123 and <0xCF><0x80> <0xE2><0x89><0x88> 314159"
+    },
+    {
+      "text": "café au lait",
+      "ids": [
+        14983,
+        262,
+        266,
+        432,
+        2259,
+        586
+      ],
+      "decoded": "café au lait"
+    },
+    {
+      "text": "naïve résumé über",
+      "ids": [
+        262,
+        296,
+        266,
+        198,
+        178,
+        401,
+        262,
+        10047,
+        8698,
+        2083,
+        262,
+        5879,
+        402,
+        365
+      ],
+      "decoded": "na<0xC3><0xAF>ve résumé über"
+    },
+    {
+      "text": "你好世界",
+      "ids": [
+        262,
+        231,
+        192,
+        163,
+        232,
+        168,
+        192,
+        231,
+        187,
+        153,
+        234,
+        152,
+        143
+      ],
+      "decoded": "<0xE4><0xBD><0xA0><0xE5><0xA5><0xBD><0xE4><0xB8><0x96><0xE7><0x95><0x8C>"
+    },
+    {
+      "text": "한국어 입력",
+      "ids": [
+        262,
+        240,
+        152,
+        159,
+        237,
+        184,
+        176,
+        239,
+        153,
+        183,
+        262,
+        239,
+        161,
+        136,
+        238,
+        163,
+        168
+      ],
+      "decoded": "<0xED><0x95><0x9C><0xEA><0xB5><0xAD><0xEC><0x96><0xB4> <0xEC><0x9E><0x85><0xEB><0xA0><0xA5>"
+    },
+    {
+      "text": "🚀 rocket emoji",
+      "ids": [
+        262,
+        243,
+        162,
+        157,
+        131,
+        10379,
+        27184
+      ],
+      "decoded": "<0xF0><0x9F><0x9A><0x80> rocket emoji"
+    },
+    {
+      "text": "  leading whitespace",
+      "ids": [
+        1250,
+        890,
+        6449
+      ],
+      "decoded": "leading whitespace"
+    },
+    {
+      "text": "trailing whitespace   ",
+      "ids": [
+        3317,
+        309,
+        890,
+        6449
+      ],
+      "decoded": "trailing whitespace"
+    },
+    {
+      "text": "tabs\tand\nnewlines",
+      "ids": [
+        14359,
+        263,
+        348,
+        8419
+      ],
+      "decoded": "tabs and newlines"
+    },
+    {
+      "text": "multiple   spaces    in    a    row",
+      "ids": [
+        1270,
+        3600,
+        268,
+        262,
+        266,
+        4115
+      ],
+      "decoded": "multiple spaces in a row"
+    },
+    {
+      "text": "don't can't won't shouldn't",
+      "ids": [
+        443,
+        278,
+        293,
+        278,
+        794,
+        278,
+        4633,
+        278
+      ],
+      "decoded": "dont cant wont shouldnt"
+    },
+    {
+      "text": ".,!?:;-—()[]{}\"'",
+      "ids": [
+        262,
+        492
+      ],
+      "decoded": "—"
+    },
+    {
+      "text": "",
+      "ids": [],
+      "decoded": ""
+    },
+    {
+      "text": "a",
+      "ids": [
+        262,
+        266
+      ],
+      "decoded": "a"
+    },
+    {
+      "text": "The capital of France is",
+      "ids": [
+        260,
+        1914,
+        267,
+        20563,
+        288,
+        269
+      ],
+      "decoded": "the capital of france is"
+    },
+    {
+      "text": "ＦＵＬＬ　ｗｉｄｔｈ ①② ﬁne",
+      "ids": [
+        553,
+        6213,
+        734,
+        1338
+      ],
+      "decoded": "full width 12 fine"
+    },
+    {
+      "text": "é and é, zero​width nbsp",
+      "ids": [
+        262,
+        2083,
+        263,
+        262,
+        2083,
+        4396,
+        6213,
+        262,
+        18472
+      ],
+      "decoded": "é and é zero width nbsp"
+    },
+    {
+      "text": "``quoted'' text",
+      "ids": [
+        10738,
+        1443
+      ],
+      "decoded": "quoted text"
+    }
+  ]
+}

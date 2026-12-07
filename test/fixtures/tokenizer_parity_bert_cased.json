@@ -203,6 +203,47 @@
         1110
       ],
       "decoded": "The capital of France is"
+    },
+    {
+      "text": "ＦＵＬＬ　ｗｉｄｔｈ ①② ﬁne",
+      "ids": [
+        100,
+        100,
+        100,
+        1094,
+        1673
+      ],
+      "decoded": "[UNK] [UNK] [UNK] ﬁne"
+    },
+    {
+      "text": "é and é, zero​width nbsp",
+      "ids": [
+        174,
+        28310,
+        1105,
+        255,
+        117,
+        6756,
+        10073,
+        12518,
+        1324,
+        183,
+        4832,
+        1643
+      ],
+      "decoded": "é and é, zerowidth nbsp"
+    },
+    {
+      "text": "``quoted'' text",
+      "ids": [
+        169,
+        169,
+        9129,
+        112,
+        112,
+        3087
+      ],
+      "decoded": "` ` quoted'' text"
     }
   ]
 }

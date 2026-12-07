@@ -1,0 +1,242 @@
+{
+  "repo_id": "albert/albert-base-v2",
+  "tokenizer_family": "unigram",
+  "samples": [
+    {
+      "text": "Hello, world!",
+      "ids": [
+        10975,
+        15,
+        126,
+        187
+      ],
+      "decoded": "hello, world!"
+    },
+    {
+      "text": "The quick brown fox jumps over the lazy dog.",
+      "ids": [
+        14,
+        2231,
+        886,
+        2385,
+        17659,
+        84,
+        14,
+        16792,
+        1952,
+        9
+      ],
+      "decoded": "the quick brown fox jumps over the lazy dog."
+    },
+    {
+      "text": "1+2=3 and π ≈ 3.14159",
+      "ids": [
+        137,
+        24259,
+        3726,
+        240,
+        17,
+        13,
+        1,
+        13,
+        1,
+        203,
+        9,
+        1419,
+        13854
+      ],
+      "decoded": "1+2=3 and <unk> <unk> 3.14159"
+    },
+    {
+      "text": "café au lait",
+      "ids": [
+        6241,
+        10343,
+        333,
+        242
+      ],
+      "decoded": "cafe au lait"
+    },
+    {
+      "text": "naïve résumé über",
+      "ids": [
+        16288,
+        13113,
+        13,
+        8866
+      ],
+      "decoded": "naive resume uber"
+    },
+    {
+      "text": "你好世界",
+      "ids": [
+        13,
+        1
+      ],
+      "decoded": "<unk>"
+    },
+    {
+      "text": "한국어 입력",
+      "ids": [
+        13,
+        1,
+        13,
+        1
+      ],
+      "decoded": "<unk> <unk>"
+    },
+    {
+      "text": "🚀 rocket emoji",
+      "ids": [
+        13,
+        1,
+        6598,
+        3579,
+        18451
+      ],
+      "decoded": "<unk> rocket emoji"
+    },
+    {
+      "text": "  leading whitespace",
+      "ids": [
+        1005,
+        359,
+        5582
+      ],
+      "decoded": "leading whitespace"
+    },
+    {
+      "text": "trailing whitespace   ",
+      "ids": [
+        14323,
+        359,
+        5582
+      ],
+      "decoded": "trailing whitespace"
+    },
+    {
+      "text": "tabs\tand\nnewlines",
+      "ids": [
+        6523,
+        18,
+        17,
+        78,
+        7939
+      ],
+      "decoded": "tabs and newlines"
+    },
+    {
+      "text": "multiple   spaces    in    a    row",
+      "ids": [
+        1886,
+        7644,
+        19,
+        21,
+        3131
+      ],
+      "decoded": "multiple spaces in a row"
+    },
+    {
+      "text": "don't can't won't shouldn't",
+      "ids": [
+        221,
+        22,
+        38,
+        92,
+        22,
+        38,
+        230,
+        22,
+        38,
+        5714,
+        22,
+        38
+      ],
+      "decoded": "don't can't won't shouldn't"
+    },
+    {
+      "text": ".,!?:;-—()[]{}\"'",
+      "ids": [
+        13,
+        9,
+        15,
+        187,
+        60,
+        45,
+        73,
+        8,
+        1,
+        5,
+        6,
+        2558,
+        500,
+        1,
+        7,
+        22
+      ],
+      "decoded": ".,!?:;-<unk>()[]<unk>\"'"
+    },
+    {
+      "text": "",
+      "ids": [],
+      "decoded": ""
+    },
+    {
+      "text": "a",
+      "ids": [
+        21
+      ],
+      "decoded": "a"
+    },
+    {
+      "text": "The capital of France is",
+      "ids": [
+        14,
+        1057,
+        16,
+        714,
+        25
+      ],
+      "decoded": "the capital of france is"
+    },
+    {
+      "text": "ＦＵＬＬ　ｗｉｄｔｈ ①② ﬁne",
+      "ids": [
+        503,
+        9456,
+        390,
+        1123
+      ],
+      "decoded": "full width 12 fine"
+    },
+    {
+      "text": "é and é, zero​width nbsp",
+      "ids": [
+        13,
+        62,
+        17,
+        13,
+        62,
+        15,
+        4606,
+        9456,
+        13,
+        13502,
+        3401
+      ],
+      "decoded": "e and e, zero width nbsp"
+    },
+    {
+      "text": "``quoted'' text",
+      "ids": [
+        13,
+        7,
+        8970,
+        1427,
+        7,
+        1854
+      ],
+      "decoded": "\"quoted\" text"
+    }
+  ]
+}

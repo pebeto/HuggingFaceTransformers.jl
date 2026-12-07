@@ -27,6 +27,8 @@ const _METADATA_FILES = (
     "tokenizer_config.json",
     "generation_config.json",
     "special_tokens_map.json",
+    "chat_template.jinja",
+    "preprocessor_config.json",
 )
 
 """
@@ -295,8 +297,9 @@ end
                       verbose=false) -> String
 
 Download the files HuggingFaceTransformers needs to load a model: `config.json`,
-`tokenizer.json`, `tokenizer_config.json`, `generation_config.json` and
-`special_tokens_map.json` when the repository has them, and the model weights,
+`tokenizer.json`, `tokenizer_config.json`, `generation_config.json`,
+`special_tokens_map.json`, `chat_template.jinja` and `preprocessor_config.json`
+when the repository has them, and the model weights,
 whether sharded (`model.safetensors.index.json` plus each shard) or single
 (`model.safetensors`). Fetch any other file with [`download_file`](@ref).
 

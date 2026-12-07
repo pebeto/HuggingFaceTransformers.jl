@@ -13,10 +13,19 @@ struct ByteLevelPreTokenizer <: PreTokenizer
     use_regex::Bool
 end
 
+# `behavior` is one of HF's `SplitDelimiterBehavior`s: `:isolated`, `:removed`,
+# `:merged_with_previous`, `:merged_with_next` or `:contiguous`. With `invert`,
+# the pattern marks the pieces to keep and the text between them is the delimiter.
 struct SplitPreTokenizer <: PreTokenizer
     pattern::Regex
     behavior::Symbol
+    invert::Bool
 end
+
+SplitPreTokenizer(pattern::Regex, behavior::Symbol) = SplitPreTokenizer(pattern, behavior, false)
+
+# Whitespace splitting that drops the whitespace, by Unicode's White_Space property.
+struct WhitespaceSplitPreTokenizer <: PreTokenizer end
 
 """
     MetaspacePreTokenizer
@@ -28,12 +37,17 @@ input; `:first` prepends only when the input is the first chunk in a
 sequence; `:never` skips prepending entirely. This implementation
 treats all chunks the same way (`:first` and `:always` behave
 identically) since we don't track inter-chunk context. That matches
-HF's default scheme, `:always`.
+HF's default scheme, `:always`. When `split` is set, as it is by default in
+`tokenizer.json`, each `replacement` then starts a new piece.
 """
 struct MetaspacePreTokenizer <: PreTokenizer
     replacement::String
     prepend_scheme::Symbol     # :always | :first | :never
+    split::Bool
 end
+
+MetaspacePreTokenizer(replacement, prepend_scheme) =
+    MetaspacePreTokenizer(replacement, prepend_scheme, false)
 
 """
     BertPreTokenizer
@@ -54,27 +68,68 @@ function apply_pre(p::SequencePreTokenizer, ts::Vector{String})
     return ts
 end
 
-function apply_pre(p::SplitPreTokenizer, ts::Vector{String})
-    out = String[]
-    for t in ts
-        last_end = 0
-        for m in eachmatch(p.pattern, t)
-            start = m.offset
-            stop = m.offset + ncodeunits(m.match) - 1
-            if start > last_end + 1
-                push!(out, String(SubString(t, last_end + 1, prevind(t, start))))
-            end
-            if p.behavior === :isolated
-                push!(out, String(m.match))
-            end
-            last_end = stop
-        end
-        if last_end < ncodeunits(t)
-            push!(out, String(SubString(t, last_end + 1)))
-        end
+# `t` cut into alternating `(first_byte, last_byte, is_match)` runs, as HF's
+# `find_matches` does; an empty match is kept, since it still affects merging.
+function _match_runs(pattern::Regex, t::String, invert::Bool)
+    runs = Tuple{Int,Int,Bool}[]
+    prev = 0
+    for m in eachmatch(pattern, t)
+        start = m.offset
+        start > prev + 1 && push!(runs, (prev + 1, start - 1, invert))
+        push!(runs, (start, start + ncodeunits(m.match) - 1, !invert))
+        prev = start + ncodeunits(m.match) - 1
     end
-    return filter(!isempty, out)
+    prev < ncodeunits(t) && push!(runs, (prev + 1, ncodeunits(t), invert))
+    return runs
 end
+
+# HF's `NormalizedString::split`: merge the runs as `behavior` says, then drop
+# the delimiters (`:removed`) and the empty pieces.
+function _split_runs(runs, behavior::Symbol)
+    behavior === :removed && return [(a, b) for (a, b, m) in runs if !m]
+    behavior === :isolated && return [(a, b) for (a, b, _) in runs]
+    pieces = Tuple{Int,Int}[]
+    previous = false
+    if behavior === :merged_with_next
+        for (a, b, m) in Iterators.reverse(runs)
+            if m && !previous && !isempty(pieces)
+                pieces[end] = (a, pieces[end][2])
+            else
+                push!(pieces, (a, b))
+            end
+            previous = m
+        end
+        return reverse!(pieces)
+    end
+    for (a, b, m) in runs
+        merge = behavior === :contiguous ? m == previous : m && !previous
+        behavior in (:merged_with_previous, :contiguous) ||
+            throw(ArgumentError("unknown split behavior $(behavior)"))
+        if merge && !isempty(pieces)
+            pieces[end] = (pieces[end][1], b)
+        else
+            push!(pieces, (a, b))
+        end
+        previous = m
+    end
+    return pieces
+end
+
+function _split_text(pattern::Regex, behavior::Symbol, invert::Bool, t::String)
+    isempty(t) && return String[]
+    bytes = codeunits(t)
+    pieces = _split_runs(_match_runs(pattern, t, invert), behavior)
+    return String[String(bytes[a:b]) for (a, b) in pieces if b >= a]
+end
+
+function apply_pre(p::SplitPreTokenizer, ts::Vector{String})
+    return reduce(vcat, (_split_text(p.pattern, p.behavior, p.invert, t) for t in ts); init=String[])
+end
+
+_is_white_space(c::Char) = isspace(c) || c == '\u2028' || c == '\u2029'
+
+apply_pre(::WhitespaceSplitPreTokenizer, ts::Vector{String}) =
+    reduce(vcat, (String.(split(t, _is_white_space; keepempty=false)) for t in ts); init=String[])
 
 function apply_pre(p::ByteLevelPreTokenizer, ts::Vector{String})
     out = String[]
@@ -97,14 +152,22 @@ end
 function apply_pre(p::MetaspacePreTokenizer, ts::Vector{String})
     out = String[]
     for t in ts
+        # As in HF, there is nothing to prepend to in an empty piece.
+        isempty(t) && continue
         s = replace(t, ' ' => p.replacement)
         if p.prepend_scheme !== :never && !startswith(s, p.replacement)
             s = p.replacement * s
         end
-        push!(out, s)
+        if p.split
+            append!(out, _split_text(_literal_regex(p.replacement), :merged_with_next, false, s))
+        else
+            push!(out, s)
+        end
     end
     return out
 end
+
+_literal_regex(s::AbstractString) = Regex(replace(s, r"[\\^$.|?*+()\[\]{}]" => s"\\\0"))
 
 # BERT's punctuation set: every ASCII punctuation plus any Unicode
 # punctuation. Matches the HF reference; ASCII non-letter non-digit
@@ -169,6 +232,21 @@ struct ReplaceDecoder <: Decoder
 end
 
 apply_dec(d::ReplaceDecoder, s::AbstractString) = replace(s, d.pattern => d.content)
+
+# HF's Metaspace decoder turns `replacement` back into spaces and, unless the
+# prepend scheme is `never`, drops the one the pre-tokenizer put before the first
+# token. Tokens reach the decoder already joined, which is enough: the first token
+# holds at most that one leading `replacement`, and an added token in front of it
+# keeps the space, as in HF.
+struct MetaspaceDecoder <: Decoder
+    replacement::String
+    strip_first::Bool
+end
+
+function apply_dec(d::MetaspaceDecoder, s::AbstractString)
+    s = d.strip_first && startswith(s, d.replacement) ? chopprefix(s, d.replacement) : s
+    return replace(s, d.replacement => " ")
+end
 
 """
     ByteFallbackDecoder

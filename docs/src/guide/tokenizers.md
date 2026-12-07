@@ -72,12 +72,15 @@ To generate from several prompts, pass them to
 
 ## Segmentation models
 
-Two segmentation models cover the supported checkpoints:
+Three segmentation models are supported:
 
 - BPE, either byte-level (GPT-2, Llama 3, Qwen, RoBERTa, Pythia, gpt-oss) or
-  SentencePiece-style with byte fallback (Llama 2, Mistral, Phi-3). A model
-  with `ignore_merges` set, as Llama 3's is, takes a pre-token whole when it is
-  already in the vocabulary.
+  SentencePiece-style with byte fallback (Llama 2, Mistral, Phi-3, Gemma). A
+  model with `ignore_merges` set, as Llama 3's is, takes a pre-token whole when
+  it is already in the vocabulary.
+- Unigram, for SentencePiece unigram checkpoints such as T5, XLM-R, ALBERT and
+  SigLIP. Their `precompiled_charsmap`, the compiled NFKC-style rules
+  SentencePiece normalizes with, is read and applied as HF applies it.
 - WordPiece with `BertNormalizer`, for BERT and its descendants.
 
 Older checkpoints that ship only a `vocab.txt` and no `tokenizer.json` load
@@ -86,10 +89,17 @@ through [`Tokenizers.load_wordpiece_from_vocab_txt`](@ref), which treats the
 
 ## Parity with Python
 
-Round-trip behavior is checked against `AutoTokenizer` output on a prompt set
-shared by every checked tokenizer, so failures are directly comparable between
-them. The prompts cover accented Latin text, CJK, Korean, emoji, and
-leading and trailing whitespace.
+Encoding and decoding are checked against HF's `tokenizers` library running the
+same `tokenizer.json`, for 18 checkpoints across the three model types, on a
+shared prompt set, so failures are directly comparable between them. The prompts
+cover accented Latin text, CJK, Korean, emoji, compatibility characters such as
+full-width letters and ligatures, and leading and trailing whitespace.
+
+`AutoTokenizer` can differ from the file. For a Llama tokenizer whose
+`tokenizer_config.json` sets `legacy: false`, such as TinyLlama's, transformers
+5 rebuilds the pre-tokenizer rather than using the one in `tokenizer.json`, and
+a run of leading spaces then encodes differently. This package always follows
+`tokenizer.json`.
 
 Recording a fixture needs `transformers` installed:
 

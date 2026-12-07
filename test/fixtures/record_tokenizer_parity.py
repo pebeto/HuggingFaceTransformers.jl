@@ -11,7 +11,13 @@ every variant; useful when wiring up CI.
 
 Requirements:
     pip install transformers
-    huggingface-cli login         # for gated repos (Llama, Gemma)
+
+The reference is each repository's `tokenizer.json`, the file `load_tokenizer`
+reads, run by the `tokenizers` library. `AutoTokenizer` can differ from it:
+SigLIP's class is SentencePiece-only, and transformers 5 rebuilds a Llama
+tokenizer whose `tokenizer_config.json` sets `legacy: false` (TinyLlama) instead
+of using the file. The gated Llama, Mistral and Gemma repositories are read
+through ungated copies with the same `tokenizer.json`.
 
 Each variant produces a JSON fixture with:
     {
@@ -29,6 +35,8 @@ The samples list deliberately spans:
 - Whitespace edges (leading, trailing, repeated).
 - Punctuation and contractions (`don't`, `1+2=3`).
 - The empty string and a single character.
+- Compatibility characters and odd spaces, which SentencePiece's precompiled
+  normalization maps.
 
 `encode` uses `add_special_tokens=False` so the IDs land 1:1 with what
 HuggingFaceTransformers produces (HuggingFaceTransformers's encoder doesn't auto-prepend BOS).
@@ -40,7 +48,8 @@ import json
 import os
 import sys
 
-from transformers import AutoTokenizer
+from huggingface_hub import hf_hub_download
+from transformers import PreTrainedTokenizerFast
 
 VARIANTS = {
     # label              (repo_id, family)
@@ -51,9 +60,16 @@ VARIANTS = {
     "gpt-oss":           ("openai/gpt-oss-20b",                    "bpe"),
     "pythia":            ("EleutherAI/pythia-70m",                 "bpe"),
     "phi-3":             ("microsoft/Phi-3-mini-4k-instruct",      "bpe"),
-    "llama3.2":          ("meta-llama/Llama-3.2-1B-Instruct",      "bpe"),
-    "mistral-v0.2":      ("mistralai/Mistral-7B-Instruct-v0.2",    "bpe"),
-    "gemma-2":           ("google/gemma-2-2b-it",                  "unigram"),
+    # Ungated copies of gated repositories, with the same tokenizer.json.
+    "llama3.2":          ("unsloth/Llama-3.2-1B-Instruct",         "bpe"),
+    "mistral-v0.2":      ("unsloth/mistral-7b-instruct-v0.2",      "bpe"),
+    "mistral-v0.3":      ("unsloth/mistral-7b-instruct-v0.3",      "bpe"),
+    "gemma-2":           ("unsloth/gemma-2-2b-it",                 "bpe"),
+    "tinyllama":         ("TinyLlama/TinyLlama-1.1B-Chat-v1.0",    "bpe"),
+    "siglip":            ("google/siglip-base-patch16-224",        "unigram"),
+    "t5":                ("google-t5/t5-small",                    "unigram"),
+    "xlm-roberta":       ("FacebookAI/xlm-roberta-base",           "unigram"),
+    "albert":            ("albert/albert-base-v2",                 "unigram"),
     "bert-uncased":      ("google-bert/bert-base-uncased",         "wordpiece"),
     "bert-cased":        ("google-bert/bert-base-cased",           "wordpiece"),
 }
@@ -78,6 +94,9 @@ SAMPLES = [
     "",                                          # empty
     "a",                                         # single char
     "The capital of France is",                  # the canonical parity prompt
+    "ＦＵＬＬ　ｗｉｄｔｈ ①② ﬁne",                    # compatibility forms (NFKC)
+    "e\u0301 and \u00e9, zero\u200bwidth\u00a0nbsp",  # combining mark, odd spaces
+    "``quoted'' text",                            # ALBERT's quote rewrite
 ]
 
 FIXTURES_DIR = os.path.dirname(__file__)
@@ -94,7 +113,7 @@ def record_one(label):
     )
 
     print(f"Loading tokenizer for {repo_id} ({family})...")
-    tokenizer = AutoTokenizer.from_pretrained(repo_id, trust_remote_code=True)
+    tokenizer = PreTrainedTokenizerFast(tokenizer_file=hf_hub_download(repo_id, "tokenizer.json"))
 
     samples = []
     for text in SAMPLES:

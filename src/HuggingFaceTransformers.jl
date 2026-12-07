@@ -9,8 +9,8 @@ The package is split into six submodules, each exported from the top level:
 
 - [`HFHub`](@ref HuggingFaceTransformers.HFHub): resolve and download
   repositories from the Hub into the Python-compatible cache layout.
-- [`Tokenizers`](@ref HuggingFaceTransformers.Tokenizers): BPE and WordPiece
-  tokenizers driven by `tokenizer.json` or a GGUF file's metadata.
+- [`Tokenizers`](@ref HuggingFaceTransformers.Tokenizers): BPE, Unigram and
+  WordPiece tokenizers driven by `tokenizer.json` or a GGUF file's metadata.
 - [`Layers`](@ref HuggingFaceTransformers.Layers): the layer kit that models are
   assembled from, including attention and the KV-cache.
 - [`Models`](@ref HuggingFaceTransformers.Models): concrete architectures and

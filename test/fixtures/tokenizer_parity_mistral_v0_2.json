@@ -1,0 +1,297 @@
+{
+  "repo_id": "unsloth/mistral-7b-instruct-v0.2",
+  "tokenizer_family": "bpe",
+  "samples": [
+    {
+      "text": "Hello, world!",
+      "ids": [
+        22557,
+        28725,
+        1526,
+        28808
+      ],
+      "decoded": "Hello, world!"
+    },
+    {
+      "text": "The quick brown fox jumps over the lazy dog.",
+      "ids": [
+        415,
+        2936,
+        9060,
+        285,
+        1142,
+        461,
+        10575,
+        754,
+        272,
+        17898,
+        3914,
+        28723
+      ],
+      "decoded": "The quick brown fox jumps over the lazy dog."
+    },
+    {
+      "text": "1+2=3 and π ≈ 3.14159",
+      "ids": [
+        28705,
+        28740,
+        28806,
+        28750,
+        28746,
+        28770,
+        304,
+        28705,
+        29030,
+        28705,
+        29988,
+        28705,
+        28770,
+        28723,
+        28740,
+        28781,
+        28740,
+        28782,
+        28774
+      ],
+      "decoded": "1+2=3 and π ≈ 3.14159"
+    },
+    {
+      "text": "café au lait",
+      "ids": [
+        28345,
+        2505,
+        543,
+        279
+      ],
+      "decoded": "café au lait"
+    },
+    {
+      "text": "naïve résumé über",
+      "ids": [
+        1879,
+        28920,
+        333,
+        11310,
+        383,
+        28797,
+        5431
+      ],
+      "decoded": "naïve résumé über"
+    },
+    {
+      "text": "你好世界",
+      "ids": [
+        28705,
+        29383,
+        29530,
+        30050,
+        29822
+      ],
+      "decoded": "你好世界"
+    },
+    {
+      "text": "한국어 입력",
+      "ids": [
+        28705,
+        29282,
+        30779,
+        29433,
+        28705,
+        29429,
+        29626
+      ],
+      "decoded": "한국어 입력"
+    },
+    {
+      "text": "🚀 rocket emoji",
+      "ids": [
+        28705,
+        30012,
+        4463,
+        299,
+        877,
+        27813
+      ],
+      "decoded": "🚀 rocket emoji"
+    },
+    {
+      "text": "  leading whitespace",
+      "ids": [
+        28705,
+        5374,
+        19719,
+        2644
+      ],
+      "decoded": " leading whitespace"
+    },
+    {
+      "text": "trailing whitespace   ",
+      "ids": [
+        27166,
+        19719,
+        2644,
+        2287
+      ],
+      "decoded": "trailing whitespace   "
+    },
+    {
+      "text": "tabs\tand\nnewlines",
+      "ids": [
+        261,
+        4737,
+        12,
+        391,
+        13,
+        1095,
+        8063
+      ],
+      "decoded": "tabs\tand\nnewlines"
+    },
+    {
+      "text": "multiple   spaces    in    a    row",
+      "ids": [
+        5166,
+        259,
+        10599,
+        2287,
+        297,
+        2287,
+        264,
+        2287,
+        5150
+      ],
+      "decoded": "multiple   spaces    in    a    row"
+    },
+    {
+      "text": "don't can't won't shouldn't",
+      "ids": [
+        949,
+        28742,
+        28707,
+        541,
+        28742,
+        28707,
+        1747,
+        28742,
+        28707,
+        8869,
+        28742,
+        28707
+      ],
+      "decoded": "don't can't won't shouldn't"
+    },
+    {
+      "text": ".,!?:;-—()[]{}\"'",
+      "ids": [
+        842,
+        28725,
+        28808,
+        4394,
+        28745,
+        28733,
+        28821,
+        470,
+        2002,
+        6397,
+        28739,
+        28742
+      ],
+      "decoded": ".,!?:;-—()[]{}\"'"
+    },
+    {
+      "text": "",
+      "ids": [],
+      "decoded": ""
+    },
+    {
+      "text": "a",
+      "ids": [
+        264
+      ],
+      "decoded": "a"
+    },
+    {
+      "text": "The capital of France is",
+      "ids": [
+        415,
+        5565,
+        302,
+        4843,
+        349
+      ],
+      "decoded": "The capital of France is"
+    },
+    {
+      "text": "ＦＵＬＬ　ｗｉｄｔｈ ①② ﬁne",
+      "ids": [
+        28705,
+        242,
+        191,
+        169,
+        242,
+        191,
+        184,
+        242,
+        191,
+        175,
+        242,
+        191,
+        175,
+        29351,
+        242,
+        192,
+        154,
+        242,
+        192,
+        140,
+        242,
+        192,
+        135,
+        242,
+        192,
+        151,
+        242,
+        192,
+        139,
+        28705,
+        229,
+        148,
+        163,
+        229,
+        148,
+        164,
+        28705,
+        30160,
+        485
+      ],
+      "decoded": "ＦＵＬＬ　ｗｉｄｔｈ ①② ﬁne"
+    },
+    {
+      "text": "é and é, zero​width nbsp",
+      "ids": [
+        317,
+        28949,
+        304,
+        1233,
+        28725,
+        6129,
+        28935,
+        2617,
+        29000,
+        14089
+      ],
+      "decoded": "é and é, zero​width nbsp"
+    },
+    {
+      "text": "``quoted'' text",
+      "ids": [
+        5008,
+        364,
+        4618,
+        5437,
+        2245
+      ],
+      "decoded": "``quoted'' text"
+    }
+  ]
+}

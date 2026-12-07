@@ -208,6 +208,46 @@
         2003
       ],
       "decoded": "the capital of france is"
+    },
+    {
+      "text": "ＦＵＬＬ　ｗｉｄｔｈ ①② ﬁne",
+      "ids": [
+        100,
+        100,
+        100,
+        1984,
+        2638
+      ],
+      "decoded": "[UNK] [UNK] [UNK] ﬁne"
+    },
+    {
+      "text": "é and é, zero​width nbsp",
+      "ids": [
+        1041,
+        1998,
+        1041,
+        1010,
+        5717,
+        9148,
+        11927,
+        2232,
+        1050,
+        5910,
+        2361
+      ],
+      "decoded": "e and e, zerowidth nbsp"
+    },
+    {
+      "text": "``quoted'' text",
+      "ids": [
+        1036,
+        1036,
+        9339,
+        1005,
+        1005,
+        3793
+      ],
+      "decoded": "` ` quoted'' text"
     }
   ]
 }

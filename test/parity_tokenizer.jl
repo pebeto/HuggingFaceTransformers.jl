@@ -1,6 +1,6 @@
 using Test
 using JSON3
-using HuggingFaceTransformers.HFHub: snapshot_download
+using HuggingFaceTransformers.HFHub: download_file
 using HuggingFaceTransformers.Tokenizers: load_tokenizer, encode, decode
 
 # Tokenizer parity harness. Each variant ties an HuggingFaceTransformers-side label to a
@@ -10,10 +10,11 @@ using HuggingFaceTransformers.Tokenizers: load_tokenizer, encode, decode
 # here doesn't require new model-side code.
 #
 # Coverage spans every tokenizer family in the tree:
-#   - byte-level BPE      : gpt2, roberta, qwen2.5, qwen3, gpt-oss, pythia, phi-3,
-#                           llama3.2, mistral-v0.2
-#   - Unigram + byte fb   : gemma-2
-#   - WordPiece           : bert-base-uncased, bert-base-cased
+#   - byte-level BPE        : gpt2, roberta, qwen2.5, qwen3, gpt-oss, pythia, llama3.2
+#   - BPE with byte fallback: phi-3, mistral-v0.2, mistral-v0.3, gemma-2, tinyllama
+#   - Unigram               : siglip, t5, xlm-roberta, albert
+#   - WordPiece             : bert-base-uncased, bert-base-cased
+# Only each repository's tokenizer.json is downloaded.
 const VARIANTS = (
     ("gpt2", "tokenizer_parity_gpt2.json"),
     ("roberta", "tokenizer_parity_roberta.json"),
@@ -22,9 +23,15 @@ const VARIANTS = (
     ("gpt-oss", "tokenizer_parity_gpt_oss.json"),
     ("pythia", "tokenizer_parity_pythia.json"),
     ("phi-3", "tokenizer_parity_phi_3.json"),
-    ("llama3.2", "tokenizer_parity_llama_3_2.json"),
-    ("mistral-v0.2", "tokenizer_parity_mistral_v02.json"),
+    ("llama3.2", "tokenizer_parity_llama3_2.json"),
+    ("mistral-v0.2", "tokenizer_parity_mistral_v0_2.json"),
+    ("mistral-v0.3", "tokenizer_parity_mistral_v0_3.json"),
     ("gemma-2", "tokenizer_parity_gemma_2.json"),
+    ("tinyllama", "tokenizer_parity_tinyllama.json"),
+    ("siglip", "tokenizer_parity_siglip.json"),
+    ("t5", "tokenizer_parity_t5.json"),
+    ("xlm-roberta", "tokenizer_parity_xlm_roberta.json"),
+    ("albert", "tokenizer_parity_albert.json"),
     ("bert-uncased", "tokenizer_parity_bert_uncased.json"),
     ("bert-cased", "tokenizer_parity_bert_cased.json"),
 )
@@ -59,8 +66,7 @@ function _run_variant(name::AbstractString, fixture_filename::AbstractString)
     family = String(get(fixture, :tokenizer_family, "unknown"))
     samples = fixture.samples::JSON3.Array
 
-    snapshot_dir = snapshot_download(repo_id; verbose=false)
-    tk = load_tokenizer(snapshot_dir)
+    tk = load_tokenizer(download_file(repo_id, "tokenizer.json"))
 
     @testset verbose = true "$(name) ($(family) — $(repo_id))" begin
         encode_pass = Ref(0)

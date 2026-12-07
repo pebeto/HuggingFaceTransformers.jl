@@ -37,9 +37,10 @@ SentencePiece-Unigram tokenizer. `vocab` and `id_to_token` provide the
 usual Dict-shaped views (so the added-token grafting in
 `load_tokenizer` works the same way as for BPE). `scores` is indexed by
 HF token ID (i.e. `scores[id + 1]` gives the log-probability of the
-token with HF ID `id`). `byte_fallback` enables SentencePiece's fallback
-where any out-of-vocabulary byte gets encoded as a `<0xHH>` token, with
-`byte_to_id[byte + 1]` giving the HF ID of that fallback token.
+token with HF ID `id`). A character no piece covers costs `unk_score`, the
+lowest score minus 10, as in SentencePiece. `byte_fallback` spells such
+characters as their `<0xHH>` byte tokens rather than `unk_id`, with
+`byte_to_id[byte + 1]` giving the HF ID of each byte token.
 
 The `trie` is built once at construction and indexes only the original
 vocab, not added tokens, which are matched upstream in
@@ -48,39 +49,41 @@ vocab, not added tokens, which are matched upstream in
 mutable struct UnigramModel
     vocab::Dict{String,Int}
     id_to_token::Dict{Int,String}
-    scores::Vector{Float32}
+    scores::Vector{Float64}
     unk_id::Union{Nothing,Int}
     unk_token::Union{Nothing,String}
+    unk_score::Float64
     byte_fallback::Bool
     byte_to_id::Vector{Union{Nothing,Int}}   # length 256; nothing if missing
     trie::TrieNode
 end
 
 """
-    UnigramModel(vocab::Vector{Tuple{String,Float32}}; unk_id=nothing, byte_fallback=false)
+    UnigramModel(vocab; unk_id=nothing, byte_fallback=false)
 
-Construct a `UnigramModel`. `vocab` is the HF vocab list (assigning
-0-indexed IDs in order). When `byte_fallback` is true, the constructor
+Construct a `UnigramModel` from `vocab`, HF's list of `(token, score)` pairs,
+assigning 0-indexed IDs in order. When `byte_fallback` is true, the constructor
 scans for `<0xHH>` tokens and records their IDs into the `byte_to_id`
 lookup; missing byte tokens leave `nothing` in the slot.
 """
 function UnigramModel(
-    vocab::Vector{Tuple{String,Float32}};
+    vocab::AbstractVector{<:Tuple{AbstractString,Real}};
     unk_id::Union{Nothing,Integer}=nothing,
     byte_fallback::Bool=false,
 )
     vocab_dict = Dict{String,Int}()
     id_to_token = Dict{Int,String}()
-    scores = Vector{Float32}(undef, length(vocab))
+    scores = Vector{Float64}(undef, length(vocab))
     for (i, (tok, score)) in enumerate(vocab)
         id = i - 1
-        vocab_dict[tok] = id
-        id_to_token[id] = tok
+        vocab_dict[String(tok)] = id
+        id_to_token[id] = String(tok)
         scores[i] = score
     end
 
     unk_id_int = unk_id === nothing ? nothing : Int(unk_id)
     unk_tok = unk_id_int === nothing ? nothing : get(id_to_token, unk_id_int, nothing)
+    unk_score = (isempty(scores) ? 0.0 : minimum(scores)) - 10.0
 
     byte_to_id = Vector{Union{Nothing,Int}}(nothing, 256)
     if byte_fallback
@@ -102,6 +105,7 @@ function UnigramModel(
         scores,
         unk_id_int,
         unk_tok,
+        unk_score,
         byte_fallback,
         byte_to_id,
         trie,
@@ -109,7 +113,7 @@ function UnigramModel(
 end
 
 # Find every vocab token that prefix-matches `text` starting at byte
-# offset `start`. Returns `(token_id, length_in_bytes)` pairs.
+# offset `start`, shortest first. Returns `(token_id, length_in_bytes)` pairs.
 function _trie_matches(root::TrieNode, text::AbstractString, start::Int)
     matches = Tuple{Int,Int}[]
     node = root
@@ -131,63 +135,75 @@ end
 """
     encode_word(model::UnigramModel, text) -> Vector{Int}
 
-Best-segmentation (Viterbi) encode `text` into 0-indexed token IDs.
-Walks every byte position, gathers vocab-token matches via the trie,
-and (when `byte_fallback` is true) adds a single-byte fallback
-transition using the `<0xHH>` token. Picks the highest-log-probability
-backtrack path.
-
-If no path reaches the end of `text`, which is pathological and needs
-neither matches nor byte fallback, this returns the `unk_id` token alone (or
-an empty vector when no `unk` is configured).
+Best-segmentation (Viterbi) encode `text` into 0-indexed token IDs, as HF's
+`Unigram` does it. The lattice steps from character to character: each vocab
+piece starting at a character is an edge weighted by its score, and a character
+with no single-character piece gets an unknown edge at `unk_score`. Ties keep the
+edge found first, shorter pieces before longer ones. Adjacent unknown characters
+fuse into one unknown piece, which becomes its `<0xHH>` byte tokens with
+`byte_fallback`, or `unk_id`.
 """
 function encode_word(model::UnigramModel, text::AbstractString)
     isempty(text) && return Int[]
-    n = sizeof(text)
+    text = String(text)
+    n = ncodeunits(text)
+    best_score = zeros(Float64, n + 1)
+    # `(start, id)` of the best edge ending at each byte; `start == 0` marks no edge.
+    best_back = fill((0, 0), n + 1)
 
-    best_score = fill(typemin(Float32), n + 1)
-    best_score[1] = 0.0f0
-    best_back = Vector{Tuple{Int,Int}}(undef, n + 1)
-
-    @inbounds for i in 1:n
-        best_score[i] > typemin(Float32) || continue
-
-        # Vocab transitions.
-        for (tok_id, len) in _trie_matches(model.trie, text, i)
-            j = i + len
-            new_score = best_score[i] + model.scores[tok_id + 1]
-            if new_score > best_score[j]
-                best_score[j] = new_score
+    i = 1
+    while i <= n
+        len = ncodeunits(text[i])
+        here = best_score[i]
+        has_single = false
+        for (tok_id, tok_len) in _trie_matches(model.trie, text, i)
+            j = i + tok_len
+            # A piece ending inside a character cannot start the next edge.
+            j <= n && !isvalid(text, j) && continue
+            candidate = here + model.scores[tok_id + 1]
+            if best_back[j][1] == 0 || candidate > best_score[j]
+                best_score[j] = candidate
                 best_back[j] = (i, tok_id)
             end
+            tok_len == len && (has_single = true)
         end
-
-        # Byte fallback: single-byte transition.
-        if model.byte_fallback
-            byte = codeunit(text, i)
-            byte_tok_id = model.byte_to_id[Int(byte) + 1]
-            if byte_tok_id !== nothing
-                j = i + 1
-                new_score = best_score[i] + model.scores[byte_tok_id + 1]
-                if new_score > best_score[j]
-                    best_score[j] = new_score
-                    best_back[j] = (i, byte_tok_id)
-                end
+        if !has_single
+            isnothing(model.unk_id) &&
+                throw(ArgumentError("Unigram model has no unk_id for $(repr(text[i]))"))
+            j = i + len
+            candidate = here + model.unk_score
+            if best_back[j][1] == 0 || candidate > best_score[j]
+                best_score[j] = candidate
+                best_back[j] = (i, model.unk_id)
             end
         end
+        i += len
     end
 
-    if best_score[n + 1] == typemin(Float32)
-        return model.unk_id === nothing ? Int[] : [model.unk_id]
+    pieces = Tuple{String,Bool}[]   # (text, is_unk), from the end
+    pos = n + 1
+    while pos > 1
+        start, id = best_back[pos]
+        piece = text[start:prevind(text, pos)]
+        if id == model.unk_id && !isempty(pieces) && last(pieces)[2]
+            pieces[end] = (piece * first(last(pieces)), true)
+        else
+            push!(pieces, (piece, id == model.unk_id))
+        end
+        pos = start
     end
 
     ids = Int[]
-    pos = n + 1
-    while pos > 1
-        prev, tok_id = best_back[pos]
-        push!(ids, tok_id)
-        pos = prev
+    for (piece, _) in Iterators.reverse(pieces)
+        id = get(model.vocab, piece, nothing)
+        if isnothing(id) && model.byte_fallback
+            bytes = [model.byte_to_id[Int(b) + 1] for b in codeunits(piece)]
+            if all(!isnothing, bytes)
+                append!(ids, bytes)
+                continue
+            end
+        end
+        push!(ids, something(id, model.unk_id))
     end
-    reverse!(ids)
     return ids
 end

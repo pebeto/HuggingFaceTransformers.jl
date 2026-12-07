@@ -26,7 +26,8 @@ adding an architecture, changing a hyperparameter, or loading a checkpoint whose
 ## 1. Fetch the repository
 
 [`HFHub.snapshot_download`](@ref) resolves `org/repo[@revision]`, then fetches
-`config.json`, the tokenizer files, and the weights into the same cache layout
+`config.json`, the tokenizer files, the chat template, the image or audio
+preprocessor config, and the weights into the same cache layout
 the Python `huggingface_hub` library uses. Downloads are therefore shared
 between your Python and Julia tooling, and cached blobs are reused.
 

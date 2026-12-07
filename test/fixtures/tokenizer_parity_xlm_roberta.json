@@ -1,0 +1,245 @@
+{
+  "repo_id": "FacebookAI/xlm-roberta-base",
+  "tokenizer_family": "unigram",
+  "samples": [
+    {
+      "text": "Hello, world!",
+      "ids": [
+        35378,
+        4,
+        8999,
+        38
+      ],
+      "decoded": "Hello, world!"
+    },
+    {
+      "text": "The quick brown fox jumps over the lazy dog.",
+      "ids": [
+        581,
+        63773,
+        119455,
+        6,
+        147797,
+        88203,
+        7,
+        645,
+        70,
+        21,
+        3285,
+        10269,
+        5
+      ],
+      "decoded": "The quick brown fox jumps over the lazy dog."
+    },
+    {
+      "text": "1+2=3 and π ≈ 3.14159",
+      "ids": [
+        106,
+        54651,
+        76067,
+        136,
+        7823,
+        6,
+        244136,
+        1031,
+        2592,
+        146086
+      ],
+      "decoded": "1+2=3 and π ≈ 3.14159"
+    },
+    {
+      "text": "café au lait",
+      "ids": [
+        26216,
+        531,
+        74687
+      ],
+      "decoded": "café au lait"
+    },
+    {
+      "text": "naïve résumé über",
+      "ids": [
+        24,
+        9392,
+        272,
+        233482,
+        1659
+      ],
+      "decoded": "naïve résumé über"
+    },
+    {
+      "text": "你好世界",
+      "ids": [
+        6,
+        124084,
+        3221
+      ],
+      "decoded": "你好世界"
+    },
+    {
+      "text": "한국어 입력",
+      "ids": [
+        193751,
+        93450
+      ],
+      "decoded": "한국어 입력"
+    },
+    {
+      "text": "🚀 rocket emoji",
+      "ids": [
+        6,
+        247206,
+        13950,
+        126,
+        28,
+        121505
+      ],
+      "decoded": "🚀 rocket emoji"
+    },
+    {
+      "text": "  leading whitespace",
+      "ids": [
+        105207,
+        35011,
+        65421
+      ],
+      "decoded": "leading whitespace"
+    },
+    {
+      "text": "trailing whitespace   ",
+      "ids": [
+        141037,
+        214,
+        35011,
+        65421
+      ],
+      "decoded": "trailing whitespace"
+    },
+    {
+      "text": "tabs\tand\nnewlines",
+      "ids": [
+        20928,
+        7,
+        136,
+        3525,
+        59801
+      ],
+      "decoded": "tabs and newlines"
+    },
+    {
+      "text": "multiple   spaces    in    a    row",
+      "ids": [
+        48716,
+        32628,
+        7,
+        23,
+        10,
+        6,
+        15555
+      ],
+      "decoded": "multiple spaces in a row"
+    },
+    {
+      "text": "don't can't won't shouldn't",
+      "ids": [
+        2301,
+        25,
+        18,
+        831,
+        25,
+        18,
+        23742,
+        25,
+        18,
+        5608,
+        19,
+        25,
+        18
+      ],
+      "decoded": "don't can't won't shouldn't"
+    },
+    {
+      "text": ".,!?:;-—()[]{}\"'",
+      "ids": [
+        6,
+        5,
+        4,
+        38,
+        32,
+        12,
+        74,
+        9,
+        2451,
+        132,
+        16,
+        1065,
+        268,
+        24854,
+        8152,
+        58,
+        25
+      ],
+      "decoded": ".,!?:;-—()[]{}\"'"
+    },
+    {
+      "text": "",
+      "ids": [],
+      "decoded": ""
+    },
+    {
+      "text": "a",
+      "ids": [
+        10
+      ],
+      "decoded": "a"
+    },
+    {
+      "text": "The capital of France is",
+      "ids": [
+        581,
+        10323,
+        111,
+        9942,
+        83
+      ],
+      "decoded": "The capital of France is"
+    },
+    {
+      "text": "ＦＵＬＬ　ｗｉｄｔｈ ①② ﬁne",
+      "ids": [
+        167765,
+        6,
+        146984,
+        427,
+        5885
+      ],
+      "decoded": "FULL width 12 fine"
+    },
+    {
+      "text": "é and é, zero​width nbsp",
+      "ids": [
+        393,
+        136,
+        393,
+        4,
+        45234,
+        6,
+        146984,
+        6,
+        82678
+      ],
+      "decoded": "é and é, zero width nbsp"
+    },
+    {
+      "text": "``quoted'' text",
+      "ids": [
+        111767,
+        68726,
+        71,
+        4765,
+        7986
+      ],
+      "decoded": "``quoted'' text"
+    }
+  ]
+}

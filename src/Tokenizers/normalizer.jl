@@ -24,8 +24,9 @@ apply_norm(::IdentityNormalizer, s::AbstractString) = String(s)
 Mirrors HuggingFace's `BertNormalizer`. Each step is independently
 toggleable:
 
-- `clean_text`: replace ASCII control characters (other than `\\t`, `\\n`,
-  `\\r`) and the BOM with a single space.
+- `clean_text`: drop NUL, U+FFFD and every control, format, private-use and
+  unassigned character, then turn tabs, newlines and other Unicode whitespace
+  into a plain space.
 - `handle_chinese_chars`: pad every CJK ideograph with surrounding spaces
   so the pre-tokenizer treats each ideograph as its own token (BERT's
   Chinese segmentation convention).
@@ -53,33 +54,21 @@ end
             (0x2F800 <= cp <= 0x2FA1F)
     end
 
-@inline function _is_control_keep(c::Char)
-    # Returns true for control chars to be REPLACED with a space.
-    # \t \n \r are preserved.
-    c == '\t' && return false
-    c == '\n' && return false
-    c == '\r' && return false
-    cp = UInt32(c)
-    cp == 0 && return true       # null
-    cp == 0xFFFD && return true  # replacement char
-    return iscntrl(c)
-end
+const _OTHER_CATEGORIES = (
+    Base.Unicode.UTF8PROC_CATEGORY_CC, Base.Unicode.UTF8PROC_CATEGORY_CF,
+    Base.Unicode.UTF8PROC_CATEGORY_CN, Base.Unicode.UTF8PROC_CATEGORY_CO,
+    Base.Unicode.UTF8PROC_CATEGORY_CS,
+)
+
+# HF's `is_control`: Unicode's "Other" categories, except the three whitespace controls.
+_bert_drops(c::Char) = c in ('\0', '\ufffd') ||
+    !(c in ('\t', '\n', '\r')) && Base.Unicode.category_code(c) in _OTHER_CATEGORIES
 
 function apply_norm(n::BertNormalizer, s::AbstractString)
     str = String(s)
 
     if n.clean_text
-        io = IOBuffer()
-        for c in str
-            if c == '﻿'
-                continue                 # BOM is dropped, not spaced
-            elseif _is_control_keep(c)
-                print(io, ' ')
-            else
-                print(io, c)
-            end
-        end
-        str = String(take!(io))
+        str = map(c -> _is_white_space(c) ? ' ' : c, filter(!_bert_drops, str))
     end
 
     if n.handle_chinese_chars
@@ -118,17 +107,17 @@ struct PrependNormalizer <: Normalizer
     prepend::String
 end
 
-apply_norm(n::PrependNormalizer, s::AbstractString) = n.prepend * String(s)
+apply_norm(n::PrependNormalizer, s::AbstractString) = isempty(s) ? "" : n.prepend * String(s)
 
 """
     ReplaceNormalizer
 
-Literal string substitution. SentencePiece checkpoints pair this with
-[`PrependNormalizer`](@ref) to turn spaces into `▁`, which is what makes a word
-boundary visible to a BPE model that has no pre-tokenizer.
+String substitution, of a literal or a regex. SentencePiece checkpoints pair
+this with [`PrependNormalizer`](@ref) to turn spaces into `▁`, which is what
+makes a word boundary visible to a BPE model that has no pre-tokenizer.
 """
 struct ReplaceNormalizer <: Normalizer
-    pattern::String
+    pattern::Union{String,Regex}
     content::String
 end
 
@@ -174,3 +163,100 @@ Unicode-aware lowercasing, as a standalone step rather than a
 struct LowercaseNormalizer <: Normalizer end
 
 apply_norm(::LowercaseNormalizer, s::AbstractString) = lowercase(String(s))
+
+# HF's `Strip`: Unicode whitespace off either end.
+struct StripNormalizer <: Normalizer
+    left::Bool
+    right::Bool
+end
+
+function apply_norm(n::StripNormalizer, s::AbstractString)
+    out = String(s)
+    n.left && (out = String(lstrip(_is_white_space, out)))
+    n.right && (out = String(rstrip(_is_white_space, out)))
+    return out
+end
+
+# HF's `StripAccents` drops every combining mark; it is paired with an NFD or
+# NFKD step that first splits accents off their letters.
+struct StripAccentsNormalizer <: Normalizer end
+
+const _MARK_CATEGORIES = (
+    Base.Unicode.UTF8PROC_CATEGORY_MN, Base.Unicode.UTF8PROC_CATEGORY_MC,
+    Base.Unicode.UTF8PROC_CATEGORY_ME,
+)
+
+apply_norm(::StripAccentsNormalizer, s::AbstractString) =
+    filter(c -> !(Base.Unicode.category_code(c) in _MARK_CATEGORIES), String(s))
+
+# HF's `Nmt`, SentencePiece's NMT cleanup: control characters are dropped and
+# a few space-like code points become a plain space.
+struct NmtNormalizer <: Normalizer end
+
+_nmt_drops(c::Char) = (cp = UInt32(c); 0x01 <= cp <= 0x08 || cp == 0x0B ||
+    0x0E <= cp <= 0x1F || cp in (0x7F, 0x8F, 0x9F))
+_nmt_space(c::Char) = (cp = UInt32(c); cp in (0x09, 0x0A, 0x0C, 0x0D, 0x1680, 0x2028, 0x2029,
+    0x2581, 0xFEFF, 0xFFFD) || 0x200B <= cp <= 0x200F)
+
+apply_norm(::NmtNormalizer, s::AbstractString) =
+    map(c -> _nmt_space(c) ? ' ' : c, filter(!_nmt_drops, String(s)))
+
+"""
+    PrecompiledNormalizer(charsmap::Vector{UInt8})
+
+SentencePiece's compiled normalization rules (`precompiled_charsmap`, usually its
+NFKC-based `nmt_nfkc`): a double-array trie over UTF-8 sequences whose leaves
+point into a blob of replacement strings. As HF's `Precompiled` does, each
+grapheme shorter than six bytes is looked up whole first, then character by
+character, and a lookup takes the shortest key that prefixes the text.
+"""
+struct PrecompiledNormalizer <: Normalizer
+    trie::Vector{UInt32}
+    normalized::Vector{UInt8}
+end
+
+function PrecompiledNormalizer(charsmap::Vector{UInt8})
+    trie_size = Int(ltoh(reinterpret(UInt32, charsmap[1:4])[1]))
+    trie = ltoh.(reinterpret(UInt32, charsmap[5:(4 + trie_size)]))
+    return PrecompiledNormalizer(collect(trie), charsmap[(5 + trie_size):end])
+end
+
+# Darts-clone's unit encoding.
+_da_has_leaf(u::UInt32) = (u >> 8) & 0x1 == 0x1
+_da_value(u::UInt32) = Int(u & 0x7fffffff)
+_da_label(u::UInt32) = u & 0x800000ff
+_da_offset(u::UInt32) = Int((u >> 10) << ((u & 0x200) >> 6))
+
+function _precompiled_lookup(n::PrecompiledNormalizer, key::AbstractString)
+    pos = _da_offset(n.trie[1])
+    for c in codeunits(key)
+        c == 0x00 && break
+        pos ⊻= Int(c)
+        unit = n.trie[pos + 1]
+        _da_label(unit) == c || return nothing
+        pos ⊻= _da_offset(unit)
+        if _da_has_leaf(unit)
+            start = _da_value(n.trie[pos + 1]) + 1
+            stop = something(findnext(==(0x00), n.normalized, start), length(n.normalized) + 1)
+            return String(n.normalized[start:(stop - 1)])
+        end
+    end
+    return nothing
+end
+
+function apply_norm(n::PrecompiledNormalizer, s::AbstractString)
+    out = IOBuffer()
+    for g in Unicode.graphemes(String(s))
+        if ncodeunits(g) < 6
+            whole = _precompiled_lookup(n, g)
+            if !isnothing(whole)
+                print(out, whole)
+                continue
+            end
+        end
+        for c in g
+            print(out, something(_precompiled_lookup(n, string(c)), c))
+        end
+    end
+    return String(take!(out))
+end

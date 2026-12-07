@@ -1,5 +1,6 @@
 using Test
 using JSON3
+using Unicode
 using HuggingFaceTransformers.Tokenizers
 using HuggingFaceTransformers.Tokenizers:
     BPEModel,
@@ -30,6 +31,13 @@ using HuggingFaceTransformers.Tokenizers:
     WordPieceDecoder,
     IdentityNormalizer,
     BertNormalizer,
+    ReplaceNormalizer,
+    StripNormalizer,
+    StripAccentsNormalizer,
+    NmtNormalizer,
+    PrecompiledNormalizer,
+    WhitespaceSplitPreTokenizer,
+    MetaspaceDecoder,
     apply_pre,
     apply_dec,
     apply_norm,
@@ -373,7 +381,72 @@ end
     end
 end
 
+@testset verbose = true "Split behaviors follow HF's" begin
+    # The example HF documents `SplitDelimiterBehavior` with.
+    text = ["the-final--countdown"]
+    cut(behavior) = apply_pre(SplitPreTokenizer(r"-", behavior), text)
+    @test cut(:removed) == ["the", "final", "countdown"]
+    @test cut(:isolated) == ["the", "-", "final", "-", "-", "countdown"]
+    @test cut(:merged_with_previous) == ["the-", "final-", "-", "countdown"]
+    @test cut(:merged_with_next) == ["the", "-final", "-", "-countdown"]
+    @test cut(:contiguous) == ["the", "-", "final", "--", "countdown"]
+    # Inverted, the pattern marks what to keep (HF's `Whitespace`).
+    @test apply_pre(SplitPreTokenizer(r"\w+|[^\w\s]+", :removed, true), ["hi, you"]) ==
+        ["hi", ",", "you"]
+    @test apply_pre(WhitespaceSplitPreTokenizer(), ["a \t b\u2028c", "  "]) == ["a", "b", "c"]
+end
+
+@testset "Metaspace split starts a piece at every replacement" begin
+    pre = MetaspacePreTokenizer("▁", :always, true)
+    @test apply_pre(pre, ["hello  world"]) == ["▁hello", "▁", "▁world"]
+    # An empty piece gets nothing prepended, as in HF.
+    @test apply_pre(pre, [""]) == String[]
+end
+
+@testset verbose = true "SentencePiece normalizers" begin
+    @test apply_norm(ReplaceNormalizer(r"\s+", " "), "a \t\n b") == "a b"
+    @test apply_norm(StripNormalizer(true, false), " \u3000a b ") == "a b "
+    @test apply_norm(StripNormalizer(true, true), " \u3000a b ") == "a b"
+    @test apply_norm(StripAccentsNormalizer(), Unicode.normalize("café", :NFD)) == "cafe"
+    @test apply_norm(NmtNormalizer(), "a\x01b\tc\u200bd") == "ab c d"
+
+    @testset "precompiled charsmap" begin
+        # A one-key double-array trie mapping "A" to "a": the root's offset leads to
+        # unit 1, the "A" edge lands on unit 1 ⊻ 0x41 and carries the leaf flag, and
+        # the leaf one unit further holds the offset of "a" in the blob.
+        units = zeros(UInt32, 256)
+        units[1] = UInt32(1) << 10
+        units[0x40 + 1] = (UInt32(1) << 10) | (UInt32(1) << 8) | 0x41
+        units[0x41 + 1] = UInt32(1) << 31
+        charsmap = vcat(
+            reinterpret(UInt8, [htol(UInt32(4 * length(units)))]),
+            reinterpret(UInt8, htol.(units)),
+            Vector{UInt8}("a\0"),
+        )
+        n = PrecompiledNormalizer(charsmap)
+        @test apply_norm(n, "ABA") == "aBa"
+        # A grapheme is looked up whole, and the lookup takes its shortest mapped
+        # prefix, so HF drops the accent here.
+        @test apply_norm(n, "A\u0301B") == "aB"
+    end
+end
+
+@testset "Unigram fuses unknown characters" begin
+    vocab = Tuple{String,Float64}[("<unk>", 0.0), ("a", -1.0), ("<0x7A>", -1.0)]
+    plain = UnigramModel(vocab; unk_id=0)
+    @test plain.unk_score == -11.0
+    @test encode_word(plain, "azzya") == [1, 0, 1]
+    # With byte fallback the fused piece becomes bytes, unless one is missing.
+    fallback = UnigramModel(vocab; unk_id=0, byte_fallback=true)
+    @test encode_word(fallback, "azza") == [1, 2, 2, 1]
+    @test encode_word(fallback, "azya") == [1, 0, 1]
+end
+
 @testset verbose = true "SentencePiece-style decoders" begin
+    @test apply_dec(MetaspaceDecoder("▁", true), "▁hello▁world") == "hello world"
+    @test apply_dec(MetaspaceDecoder("▁", false), "▁hello▁world") == " hello world"
+    @test apply_dec(MetaspaceDecoder("▁", true), "</s>▁hi") == "</s> hi"
+
     @testset "ReplaceDecoder swaps the literal pattern" begin
         @test apply_dec(ReplaceDecoder("▁", " "), "▁hello▁world") == " hello world"
     end
@@ -491,16 +564,16 @@ end
         @test apply_norm(n, "Mañana") == "manana"
     end
 
-    @testset "clean_text replaces control characters with spaces" begin
+    @testset "clean_text drops control characters and spaces out whitespace" begin
         n = BertNormalizer(;
             clean_text=true,
             handle_chinese_chars=false,
             strip_accents=false,
             lowercase=false,
         )
-        @test apply_norm(n, "a\x07b") == "a b"
-        # Tabs/newlines/cr are preserved.
-        @test apply_norm(n, "a\tb\n") == "a\tb\n"
+        # As HF's: controls, format characters and U+FFFD go; whitespace becomes ' '.
+        @test apply_norm(n, "a\x07b\x00c\u200bd\ufeffe\ufffdf\u85g") == "abcdefg"
+        @test apply_norm(n, "a\tb\nc\u00a0d\u3000e") == "a b c d e"
     end
 
     @testset "handle_chinese_chars pads CJK with spaces" begin
