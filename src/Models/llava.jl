@@ -135,7 +135,7 @@ function generate_multimodal(
     vision_features = m.vision_tower(pixel_values)
     tokens = Int[Int(t) for t in input_ids]
     for _ in 1:max_new_tokens
-        logits = _merge_and_run(m, vision_features, reshape(tokens, :, 1))
+        logits = _merge_and_run(m, vision_features, reshape(copy(tokens), :, 1))
         next = argmax(logits[:, end, 1]) - 1
         push!(tokens, next)
         next == eos_token_id && break

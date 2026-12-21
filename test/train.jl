@@ -40,7 +40,7 @@ using HuggingFaceTransformers.Layers: Linear, checkpoint
         return Flux.logitcrossentropy(pred, targets)
     end
 
-    opt = Flux.setup(Flux.Adam(0.05), model)
+    opt = Flux.setup(Flux.Adam(0.01), model)
     Flux.freeze!(opt.model.embed_tokens)
     Flux.freeze!(opt.model.norm)
     for layer in opt.model.layers

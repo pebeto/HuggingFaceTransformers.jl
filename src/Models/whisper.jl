@@ -384,7 +384,7 @@ function transcribe(
     tokens = Int[Int(t) for t in prompt_ids]
     W = permutedims(m.decoder.embed_tokens.weight)
     for _ in 1:max_new_tokens
-        dec = m.decoder(reshape(tokens, :, 1), enc)
+        dec = m.decoder(reshape(copy(tokens), :, 1), enc)
         next = argmax(W * dec[:, end, 1]) - 1
         push!(tokens, next)
         next == m.config.eos_token_id && break

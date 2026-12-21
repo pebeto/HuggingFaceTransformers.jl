@@ -237,7 +237,7 @@ function _generate(
     caches = build_caches(lm, n_prompt + max_new_tokens, 1)
     eos_set = _normalize_eos(eos_token_id)
 
-    prefill = reshape(all_ids, :, 1)
+    prefill = reshape(copy(all_ids), :, 1)
     logits = lm(prefill; caches=caches, step=1)
     last_logits = collect(logits[:, end, 1])
 
